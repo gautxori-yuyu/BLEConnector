@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingLeft="20dp"
+    android:paddingRight="20dp"
+    android:paddingTop="8dp">
+
+    <EditText
+        android:id="@+id/dlgId"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="ID / nombre (ej. salon)"
+        android:inputType="text"
+        android:singleLine="true" />
+
+    <EditText
+        android:id="@+id/dlgMac"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="MAC BLE (AA:BB:CC:DD:EE:FF)"
+        android:inputType="textCapCharacters"
+        android:singleLine="true" />
+
+    <EditText
+        android:id="@+id/dlgUser"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Usuario"
+        android:inputType="text"
+        android:singleLine="true"
+        android:text="admin" />
+
+    <EditText
+        android:id="@+id/dlgPass"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Clave del Shelly (vacio si no tiene)"
+        android:inputType="textPassword"
+        android:singleLine="true" />
+
+</LinearLayout>

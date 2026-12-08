@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+             android:layout_width="match_parent"
+             android:layout_height="match_parent">
+	<!-- ===================== VISTA PRINCIPAL ===================== -->
+	<ScrollView android:id="@+id/vistaPrincipal"
+	            android:layout_width="match_parent"
+	            android:layout_height="match_parent">
+		<LinearLayout android:layout_width="match_parent"
+		              android:layout_height="wrap_content"
+		              android:orientation="vertical"
+		              android:padding="16dp">
+			<!-- Control del servicio monitor en segundo plano -->
+			<Button android:id="@+id/btnToggleService"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:layout_marginBottom="10dp"
+			        android:text="Activar monitor BLE (2º plano)"/>
+			<!-- Dispositivo seleccionado -->
+			<TextView android:layout_width="match_parent"
+			          android:layout_height="wrap_content"
+			          android:text="DISPOSITIVO SELECCIONADO"
+			          android:textColor="#757575"
+			          android:textSize="12sp"
+			          android:textStyle="bold"/>
+			<TextView android:id="@+id/txtDispositivo"
+			          android:layout_width="match_parent"
+			          android:layout_height="wrap_content"
+			          android:paddingTop="2dp"
+			          android:text="-"
+			          android:textSize="22sp"
+			          android:textStyle="bold"/>
+			<TextView android:id="@+id/txtDispositivoInfo"
+			          android:layout_width="match_parent"
+			          android:layout_height="wrap_content"
+			          android:paddingBottom="8dp"
+			          android:textColor="#616161"
+			          android:textSize="13sp"/>
+			<!-- Control -->
+			<TextView style="@style/TituloSeccion"
+			          android:text="CONTROL"/>
+			<LinearLayout android:layout_width="match_parent"
+			              android:layout_height="wrap_content"
+			              android:orientation="horizontal">
+				<Button android:id="@+id/btnOn"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:text="Encender"/>
+				<Button android:id="@+id/btnOff"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:text="Apagar"/>
+				<Button android:id="@+id/btnToggle"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:text="Alternar"/>
+			</LinearLayout>
+			<!-- Lectura -->
+			<TextView style="@style/TituloSeccion"
+			          android:text="CONSUMO E INFORMACION"/>
+			<LinearLayout android:layout_width="match_parent"
+			              android:layout_height="wrap_content"
+			              android:orientation="horizontal">
+				<Button android:id="@+id/btnPower"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:text="Leer consumo"/>
+				<Button android:id="@+id/btnLogRemoto"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:text="Log remoto"/>
+			</LinearLayout>
+			<LinearLayout android:layout_width="match_parent"
+			              android:layout_height="wrap_content"
+			              android:orientation="horizontal">
+				<Button android:id="@+id/btnInfo"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:text="Datos"/>
+				<Button android:id="@+id/btnStatus"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:text="Estado"/>
+				<Button android:id="@+id/btnConfig"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:text="Config."/>
+			</LinearLayout>
+			<Button android:id="@+id/btnAjustes"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="Ajustes del dispositivo..."/>
+			<!-- Resultado conmutable -->
+			<TextView android:id="@+id/lblResultado"
+			          style="@style/TituloSeccion"
+			          android:clickable="true"
+			          android:focusable="true"
+			          android:text="RESULTADO ▼"/>
+			<TextView android:id="@+id/txtResultado"
+			          android:layout_width="match_parent"
+			          android:layout_height="wrap_content"
+			          android:background="#ECEFF1"
+			          android:clickable="true"
+			          android:focusable="true"
+			          android:minHeight="90dp"
+			          android:padding="10dp"
+			          android:text="Sin resultados todavia."
+			          android:textColor="#263238"
+			          android:textIsSelectable="true"
+			          android:textSize="13sp"
+			          android:typeface="monospace"/>
+			<Button android:id="@+id/btnCopiarResultado"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="Copiar resultado"/>
+			<!-- Lista de dispositivos -->
+			<TextView style="@style/TituloSeccion"
+			          android:text="DISPOSITIVOS (pulsa para seleccionar)"/>
+			<LinearLayout android:id="@+id/listaDispositivos"
+			              android:layout_width="match_parent"
+			              android:layout_height="wrap_content"
+			              android:orientation="vertical"/>
+			<Button android:id="@+id/btnAnadir"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="+ Anadir dispositivo"/>
+		</LinearLayout>
+	</ScrollView>
+	<!-- ===================== VISTA DE LOG ===================== -->
+	<ScrollView android:id="@+id/vistaLog"
+	            android:layout_width="match_parent"
+	            android:layout_height="match_parent"
+	            android:visibility="gone">
+		<LinearLayout android:layout_width="match_parent"
+		              android:layout_height="wrap_content"
+		              android:orientation="vertical"
+		              android:padding="16dp">
+			<TextView style="@style/TituloSeccion"
+			          android:text="LOG DE EJECUCION EN TIEMPO REAL"/>
+			<TextView android:id="@+id/txtLog"
+			          android:layout_width="match_parent"
+			          android:layout_height="wrap_content"
+			          android:background="#1E1E1E"
+			          android:minHeight="220dp"
+			          android:padding="8dp"
+			          android:text="Arrancando..."
+			          android:textColor="#7CFF9A"
+			          android:textIsSelectable="true"
+			          android:textSize="12sp"
+			          android:typeface="monospace"/>
+			<Button android:id="@+id/btnLimpiar"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="Limpiar log"/>
+			<Button android:id="@+id/btnCopiar"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="Copiar log"/>
+			<Button android:id="@+id/btnVolver"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="Volver"/>
+		</LinearLayout>
+	</ScrollView>
+</FrameLayout>
