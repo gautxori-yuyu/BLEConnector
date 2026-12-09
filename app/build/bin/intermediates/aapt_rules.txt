@@ -1,8 +1,0 @@
-# Referenced at /storage/emulated/0/AppProjects/BLEConnector/app/build/bin/injected/AndroidManifest.xml:39
--keep class com.automagic.bleconnector.BleApp { <init>(); }
-# Referenced at /storage/emulated/0/AppProjects/BLEConnector/app/build/bin/injected/AndroidManifest.xml:68
--keep class com.automagic.bleconnector.BleReceiver { <init>(); }
-# Referenced at /storage/emulated/0/AppProjects/BLEConnector/app/build/bin/injected/AndroidManifest.xml:51
--keep class com.automagic.bleconnector.MainActivity { <init>(); }
-# Referenced at /storage/emulated/0/AppProjects/BLEConnector/app/build/bin/injected/AndroidManifest.xml:45
--keep class com.automagic.bleconnector.ShellyMonitorService { <init>(); }
