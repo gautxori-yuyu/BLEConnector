@@ -68,6 +68,10 @@ function formatearHora(totalMinutos) {
 
 // Códigos de estado:
 // 0=INACTIVO, 1=CARGANDO_XIAOMI, 2=ESPERA_CORTE, 3=CORTE_ACTIVO, 4=DISPOSITIVO_PULSOS, 5=ENCHUFE_APAGADO
+// El telefono escanea en LOW_POWER (ventana corta, cada varios segundos).
+// Un solo advertiseOnce puede caer fuera de esa ventana y el aviso se pierde.
+// Se repite el MISMO id de evento durante unos segundos: el movil deduplica por id
+// y el Shelly no se queda anunciando de continuo. Solo gasta radio al cambiar el estado.
 function emitirBroadcastBLE(idEvento, codigoEstado) {
   if (typeof BLE === "undefined" || typeof BLE.AdvBuilder === "undefined") {
     return;
@@ -75,13 +79,20 @@ function emitirBroadcastBLE(idEvento, codigoEstado) {
   let b1 = (idEvento >> 8) & 0xFF;
   let b2 = idEvento & 0xFF;
   let est = (codigoEstado || 0) & 0xFF;
-  
+
   let customData = String.fromCharCode(0x58, 0x4D, b1, b2, est);
 
-  BLE.AdvBuilder.reset();
-  if (BLE.AdvBuilder.addShellyManufacturerData(customData)) {
-    BLE.advertiseOnce(BLE.AdvBuilder.build());
+  function disparar() {
+    BLE.AdvBuilder.reset();
+    if (BLE.AdvBuilder.addShellyManufacturerData(customData)) {
+      BLE.advertiseOnce(BLE.AdvBuilder.build());
+    }
   }
+  disparar();
+  Timer.set(1200, false, disparar);
+  Timer.set(2400, false, disparar);
+  Timer.set(3600, false, disparar);
+  Timer.set(4800, false, disparar);
 }
 
 function registrar(texto, codigoEstado) {
