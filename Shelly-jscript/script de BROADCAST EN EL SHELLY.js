@@ -95,6 +95,16 @@ function emitirBroadcastBLE(idEvento, codigoEstado) {
   Timer.set(4800, false, disparar);
 }
 
+function codigoDesdeModo() {
+  // El telefono pinta el codigo del anuncio. Un aviso sin codigo (reloj, texto)
+  // no debe forzar 0: eso sustituia "manta activa" por "enchufe en espera".
+  if (modoActual === "XIAOMI") return 1;
+  if (modoActual === "ESPERA_CORTE") return 2;
+  if (modoActual === "PULSOS") return 4;
+  if (modoActual === "APAGADO") return 5;
+  return 0;
+}
+
 function registrar(texto, codigoEstado) {
   let reloj = obtenerHoraActual();
   let etiquetaHora = reloj ? reloj.texto : "SIN_RELOJ";
@@ -106,12 +116,13 @@ function registrar(texto, codigoEstado) {
   
   vcContador.setValue(nuevoId);
   vcEvento.setValue(linea.slice(0, 250));
-  if (codigoEstado !== undefined) {
+  let codigo = (codigoEstado === undefined || codigoEstado === null) ? codigoDesdeModo() : codigoEstado;
+  if (codigoEstado !== undefined && codigoEstado !== null) {
     let nombresEstado = ["INACTIVO", "CARGANDO", "ESPERA_CORTE", "CORTE_ACTIVO", "MANTA_PULSOS", "APAGADO"];
     vcEstado.setValue(nombresEstado[codigoEstado] || "INFO");
   }
 
-  emitirBroadcastBLE(nuevoId, codigoEstado || 0);
+  emitirBroadcastBLE(nuevoId, codigo);
 
   Shelly.call("KVS.Get", { key: "log_xiaomi" }, function(res, err_code) {
     let actual = (err_code === 0 && res && res.value) ? res.value : "";

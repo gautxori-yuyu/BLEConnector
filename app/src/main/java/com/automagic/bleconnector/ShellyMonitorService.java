@@ -13,8 +13,10 @@ import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioAttributes;
 import android.os.Build;
 import android.os.IBinder;
+import android.provider.Settings;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,8 +49,8 @@ import java.util.List;
  */
 public class ShellyMonitorService extends Service {
 
-    private static final String CHANNEL_SERVICE = "shelly_bg_service";
-    private static final String CHANNEL_ALERTS = "shelly_events";
+    private static final String CHANNEL_SERVICE = "ble_monitor_fg";
+    private static final String CHANNEL_ALERTS = "ble_eventos";
     private static final String PREFS_MONITOR = "shelly_monitor";
     /** Manufacturer ID de Shelly en anuncios BLE. */
     private static final int SHELLY_MFG_ID = 0x0BA9;
@@ -97,9 +99,10 @@ public class ShellyMonitorService extends Service {
                 ? new Notification.Builder(this, CHANNEL_SERVICE)
                 : new Notification.Builder(this);
 
-        return b.setContentTitle("Monitor Shelly activo")
-                .setContentText("Registro push de dispositivos guardados (bajo consumo)...")
+        return b.setContentTitle("Monitor BLE activo")
                 .setSmallIcon(R.drawable.ic_launcher)
+                .setOngoing(true)
+                .setPriority(Notification.PRIORITY_MIN)
                 .setContentIntent(pi)
                 .build();
     }
@@ -223,13 +226,14 @@ public class ShellyMonitorService extends Service {
     private void procesarNuevoEvento(DeviceStore.BleDeviceConfig dev, String macAddress,
                                      int idEvento, int estado) {
         String nombreDev = (dev != null && dev.id != null) ? dev.id : macAddress;
-        // Mismos codigos que el script del Shelly (rev-11 anade manta y apagado).
+        // 0 = salida ON sin carga especial (script: LIBRE). No es "en espera":
+        // si hay manta/xiaomi/apagado, el script anuncia ese codigo, no el 0.
         String[] textosEstado = {
-                "Enchufe activo / en espera",
+                "Enchufe encendido, sin carga detectada",
                 "Cargando Xiaomi",
                 "Carga finalizada (corte programado)",
                 "Ejecutando corte de 15s",
-                "Manta electrica / pulsos activa",
+                "Manta / dispositivo de pulsos activo",
                 "Enchufe APAGADO"
         };
         String resumen = (estado >= 0 && estado < textosEstado.length)
@@ -261,14 +265,29 @@ public class ShellyMonitorService extends Service {
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
                 ? new Notification.Builder(this, CHANNEL_ALERTS)
                 : new Notification.Builder(this);
+        // Actualizar el mismo id no vuelve a sacar el aviso ni el sonido.
+        // Si el estado cambio, se cancela y se publica de nuevo.
         b.setContentTitle(nombreDev + " (evento #" + idEvento + ")")
                 .setContentText(resumen)
                 .setSmallIcon(R.drawable.ic_launcher)
-                .setOnlyAlertOnce(!sonar)
+                .setWhen(System.currentTimeMillis())
+                .setShowWhen(true)
+                .setCategory(Notification.CATEGORY_EVENT)
                 .setAutoCancel(false)
                 .setContentIntent(pi);
+        if (sonar) {
+            b.setOnlyAlertOnce(false);
+            b.setPriority(Notification.PRIORITY_HIGH);
+            if (Build.VERSION.SDK_INT < 26) {
+                b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
+            }
+        } else {
+            b.setOnlyAlertOnce(true);
+            b.setPriority(Notification.PRIORITY_DEFAULT);
+        }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) {
+            if (sonar) nm.cancel(ID_NOTIF_ESTADO);
             nm.notify(ID_NOTIF_ESTADO, b.build());
         }
     }
@@ -277,10 +296,19 @@ public class ShellyMonitorService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm == null) return;
+            // Canal nuevo: el anterior (shelly_bg_service) ya nacio en LOW y Android no deja bajarlo.
+            // MIN lo aparta del grupo de avisos. El sistema exige alguna notificacion de servicio.
             nm.createNotificationChannel(new NotificationChannel(
-                    CHANNEL_SERVICE, "Servicio monitor BLE", NotificationManager.IMPORTANCE_LOW));
-            nm.createNotificationChannel(new NotificationChannel(
-                    CHANNEL_ALERTS, "Estado actual Shelly", NotificationManager.IMPORTANCE_HIGH));
+                    CHANNEL_SERVICE, "Monitor BLE activo", NotificationManager.IMPORTANCE_MIN));
+            NotificationChannel eventos = new NotificationChannel(
+                    CHANNEL_ALERTS, "Eventos BLE", NotificationManager.IMPORTANCE_HIGH);
+            eventos.setDescription("Suena solo cuando cambia el estado, no en cada repeticion.");
+            eventos.enableVibration(true);
+            eventos.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build());
+            nm.createNotificationChannel(eventos);
         }
     }
 
