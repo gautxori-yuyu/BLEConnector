@@ -104,6 +104,8 @@ public class BleReceiver extends BroadcastReceiver
 		ByteArrayOutputStream rxBuffer = new ByteArrayOutputStream();
 		StringBuilder	bufferLogRemoto = new StringBuilder();
 		int 			reintentos;
+		// 0 = segun las propiedades GATT. Si el firmware rechaza ese tipo (status 3), se prueba el otro.
+		int 			tipoEscritura;
 		long			inicio;
 		Context 		ctx;
 		String			mode;

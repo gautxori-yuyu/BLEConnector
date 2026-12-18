@@ -161,6 +161,8 @@ public final class ShellyGattSession {
 
 			if (status != BluetoothGatt.GATT_SUCCESS)
 				{
+				String cual = nombreCaracteristica(characteristic);
+				// 5/15: hace falta cifrado. 3: el tipo de escritura no coincide con el firmware.
 				if ((status == 14 || status == 5 || status == 15) && s.reintentos < 5)
 					{
 					s.reintentos++;
@@ -172,7 +174,27 @@ public final class ShellyGattSession {
 					return;
 					}
 
-				BleReceiver.fin(s, "Error escribiendo caracteristica: " + status);
+				if (status == 3 && s.reintentos < 4)
+					{
+					int usado		= characteristic.getWriteType();
+					int otro		= (usado == BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+						? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+						: BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
+					if (s.tipoEscritura != otro)
+						{
+						s.tipoEscritura 	= otro;
+						s.reintentos++;
+						s.offset		= 0;
+						s.ctlEnviado		= false;
+						BleReceiver.trazar(s.ctx, "Status 3 en " + cual + ". Reintento sin/con respuesta (" + otro + ")", false);
+						BleReceiver.main().postDelayed(new Runnable() { @Override public void run() { if(BleReceiver.sesion == s &&
+							 s.conectada) escribirLongitudShelly (); } }, 400);
+						return;
+						}
+					}
+
+				BleReceiver.fin(s, "Error escribiendo " + cual + ": " + status
+					+ (status == 3 ? " (escritura no permitida; olvida el emparejamiento BT si acabas de actualizar el Shelly)" : ""));
 				return;
 				}
 
@@ -426,7 +448,8 @@ public final class ShellyGattSession {
 			}
 
 		byte[] lenBytes 	= ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN).putInt(s.datos.length).array();
-		BleReceiver.trazar(s.ctx, "Escribo longitud " + s.datos.length + " (MTU " + s.mtu + ")", false);
+		BleReceiver.trazar(s.ctx, "Escribo longitud " + s.datos.length + " (MTU " + s.mtu
+			+ ", props TX=" + txCtl.getProperties() + ")", false);
 
 		if (!escribir(s.gatt, txCtl, lenBytes))
 			{
@@ -492,6 +515,8 @@ public final class ShellyGattSession {
 		{
 		byte[] copia		= new byte[value.length];
 		System.arraycopy(value, 0, copia, 0, value.length);
+		int tipo		= tipoEscritura(ch);
+		ch.setWriteType(tipo);
 
 		if (Build.VERSION.SDK_INT >= 33)
 			{
@@ -500,7 +525,7 @@ public final class ShellyGattSession {
 				Method m			= BluetoothGatt.class.getMethod("writeCharacteristic", 
 					BluetoothGattCharacteristic.class, byte[].class, int.class);
 				Object r			=
-					 m.invoke(gatt, ch, copia, Integer.valueOf(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT));
+					 m.invoke(gatt, ch, copia, Integer.valueOf(tipo));
 
 				if (r instanceof Integer)
 					{
@@ -513,7 +538,6 @@ public final class ShellyGattSession {
 				}
 			}
 
-		ch.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
 		ch.setValue(copia);
 
 		try 
@@ -525,6 +549,34 @@ public final class ShellyGattSession {
 			{
 			return false;
 			}
+		}
+
+	/** Firmware antiguo: write con respuesta. El nuevo a veces solo anuncia write-no-response; el otro da status 3. */
+	static int tipoEscritura(BluetoothGattCharacteristic ch)
+		{
+		BleReceiver.Sesion s	= BleReceiver.sesion;
+		if (s != null && s.tipoEscritura != 0)
+			return s.tipoEscritura;
+
+		int p			= ch.getProperties();
+		boolean conRespuesta	= (p & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0;
+		boolean sinRespuesta	= (p & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
+		if (sinRespuesta && !conRespuesta)
+			return BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
+		return BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
+		}
+
+	static String nombreCaracteristica(BluetoothGattCharacteristic ch)
+		{
+		if (ch == null || ch.getUuid() == null)
+			return "?";
+		if (ch.getUuid().equals(BleReceiver.SHELLY_TX_CTL))
+			return "TX_CTL";
+		if (ch.getUuid().equals(BleReceiver.SHELLY_DATA))
+			return "DATA";
+		if (ch.getUuid().equals(BleReceiver.SHELLY_RX_CTL))
+			return "RX_CTL";
+		return ch.getUuid().toString();
 		}
 
 	static void procesarRespuestaShelly(BluetoothGatt gatt, BleReceiver.Sesion s, String respJson)
