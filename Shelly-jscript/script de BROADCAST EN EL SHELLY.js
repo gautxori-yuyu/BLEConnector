@@ -80,10 +80,14 @@ function emitirBroadcastBLE(idEvento, codigoEstado) {
 
   let customData = String.fromCharCode(0x58, 0x4D, b1, b2, est);
 
+  function disparar() {
   BLE.AdvBuilder.reset();
   if (BLE.AdvBuilder.addShellyManufacturerData(customData)) {
     BLE.advertiseOnce(BLE.AdvBuilder.build());
+    }
   }
+  disparar();
+  Timer.set(4800, false, disparar);
 }
 
 function codigoDesdeModo() {
