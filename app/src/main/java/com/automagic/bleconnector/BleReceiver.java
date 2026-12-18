@@ -106,6 +106,7 @@ public class BleReceiver extends BroadcastReceiver
 		int 			reintentos;
 		// 0 = segun las propiedades GATT. Si el firmware rechaza ese tipo (status 3), se prueba el otro.
 		int 			tipoEscritura;
+		boolean 		avisoVinculo;
 		long			inicio;
 		Context 		ctx;
 		String			mode;
@@ -625,6 +626,132 @@ public class BleReceiver extends BroadcastReceiver
 			}
 		}
 
+	/** El telefono cree que sigue emparejado, pero el Shelly ya no acepta ese vinculo. */
+	static void renovarVinculo(final Sesion s, final BluetoothGatt gatt)
+		{
+		if (s == null || s.avisoVinculo)
+			return;
+
+		s.avisoVinculo		= true;
+		final Context ctx	= s.ctx;
+		BluetoothDevice device = null;
+
+		try 
+			{
+			if (gatt != null)
+				device = gatt.getDevice();
+			}
+
+		catch (Throwable ignored)
+			{
+			}
+
+		trazar(ctx, "Vinculo BLE rechazado. Borro el emparejamiento guardado y pido otro.", false);
+
+		try 
+			{
+			if (gatt != null)
+				{
+				gatt.disconnect();
+				gatt.close();
+				}
+			}
+
+		catch (Throwable ignored)
+			{
+			}
+
+		if (s.gatt == gatt)
+			s.gatt = null;
+
+		s.conectada 		= false;
+		fallarTodo(s, "El Shelly ya no acepta el emparejamiento Bluetooth. Suele pasar al actualizar el firmware. Acepta el aviso del telefono y pulsa el boton otra vez.");
+
+		if (device != null)
+			quitarYVolverAEmparejar(ctx, device);
+		}
+
+	static void quitarYVolverAEmparejar(final Context ctx, final BluetoothDevice device)
+		{
+		int estado;
+
+		try 
+			{
+			estado				= device.getBondState();
+			}
+
+		catch (Throwable t)
+			{
+			trazar(ctx, "No pude leer el vinculo: " + t, false);
+			return;
+			}
+
+		if (estado != BluetoothDevice.BOND_NONE && !quitarVinculo(device))
+			{
+			trazar(ctx, "removeBond no ha funcionado. El usuario debe olvidar el Shelly en Ajustes > Bluetooth.", false);
+			trazar(ctx, "No he podido borrar el emparejamiento. Olvida el Shelly en Ajustes, Bluetooth, y pulsa otra vez.", true);
+			return;
+			}
+
+		main().postDelayed(new Runnable()
+			{
+			int intentos;
+
+			@Override public void run()
+				{
+				int st;
+
+				try 
+					{
+					st				= device.getBondState();
+					}
+
+				catch (Throwable t)
+					{
+					return;
+					}
+
+				trazar(ctx, "Vinculo tras borrar=" + st, false);
+
+				if (st == BluetoothDevice.BOND_NONE)
+					{
+					emparejar(ctx, device, new Runnable()
+						{
+						@Override public void run()
+							{
+							trazar(ctx, "Emparejamiento nuevo listo. Pulsa el boton otra vez.", true);
+							}
+						});
+					return;
+					}
+
+				if (++intentos < 10)
+					main().postDelayed(this, 400);
+				else 
+					trazar(ctx, "El telefono no ha soltado el emparejamiento. Olvida el Shelly en Ajustes, Bluetooth.", true);
+				}
+			}, 400);
+		}
+
+	static boolean quitarVinculo(BluetoothDevice device)
+		{
+		try 
+			{
+			Method m			= device.getClass().getMethod("removeBond");
+			Object r			= m.invoke(device);
+
+			if (r instanceof Boolean)
+				return ((Boolean) r).booleanValue();
+
+			return true;
+			}
+
+		catch (Throwable ignored)
+			{
+			return false;
+			}
+		}
+
 	static void emparejar(final Context context, final BluetoothDevice device, final Runnable alTerminar)
 		{
 		final Context app	= context.getApplicationContext();
@@ -685,7 +812,7 @@ public class BleReceiver extends BroadcastReceiver
 					vinculoReceiver 	= null;
 
 					if (sesion != null)
-						fallarTodo(sesion, "Emparejamiento fallido. Activa pairing en Shelly.");
+						fallarTodo(sesion, "No se ha completado el emparejamiento. Acepta el aviso de Bluetooth del telefono, o activa el modo de emparejar en el Shelly.");
 					}
 				}
 			};
@@ -731,7 +858,7 @@ public class BleReceiver extends BroadcastReceiver
 				}
 
 			if (sesion != null)
-				fallarTodo(sesion, "Emparejamiento fallido");
+				fallarTodo(sesion, "No he podido iniciar el emparejamiento Bluetooth. Olvida el Shelly en Ajustes, Bluetooth, y pulsa otra vez.");
 			}
 		}
 

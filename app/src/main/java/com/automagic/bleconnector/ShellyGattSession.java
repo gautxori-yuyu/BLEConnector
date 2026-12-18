@@ -64,7 +64,17 @@ public final class ShellyGattSession {
 
 				if (pendientes)
 					{
-					BleReceiver.fallarTodo(s, "Conexion cerrada antes de terminar (status=" + status + "). Pulsa otra vez.");
+					if (s.avisoVinculo)
+						{
+						BleReceiver.trazar(s.ctx, "Cierre al renovar el emparejamiento (status=" + status + ")", false);
+						}
+					else 
+						{
+						BleReceiver.trazar(s.ctx, "Conexion cerrada status=" + status + " estado=" + newState, false);
+						BleReceiver.fallarTodo(s, status == 19
+							? "El Shelly ha cortado la conexion. Si acabas de actualizarlo, olvida el emparejamiento en Ajustes, Bluetooth, y pulsa otra vez."
+							: "Se ha perdido la conexion con el Shelly. Pulsa otra vez.");
+						}
 					}
 				else 
 					{
@@ -73,7 +83,8 @@ public final class ShellyGattSession {
 				}
 			else if (status != BluetoothGatt.GATT_SUCCESS)
 				{
-				BleReceiver.fallarTodo(s, "Error de conexion GATT: " + status);
+				BleReceiver.trazar(s.ctx, "Error de conexion GATT status=" + status, false);
+				BleReceiver.fallarTodo(s, "No he podido conectar con el Shelly. Acercate al enchufe y pulsa otra vez.");
 				}
 			}
 
@@ -88,7 +99,7 @@ public final class ShellyGattSession {
 
 			if (status != BluetoothGatt.GATT_SUCCESS)
 				{
-				BleReceiver.fallarTodo(s, "Error GATT al descubrir servicios: " + status);
+				BleReceiver.fallarTodo(s, "El Shelly no ha respondido al conectar. Pulsa otra vez.");
 				return;
 				}
 
@@ -148,7 +159,21 @@ public final class ShellyGattSession {
 			if (s == null || s.gatt != gatt)
 				return;
 
-			BleReceiver.trazar(s.ctx, "Descriptor RX_CTL escrito (status=" + status + "). Arrancando envio...", false);
+			BleReceiver.trazar(s.ctx, "Descriptor RX_CTL escrito (status=" + status + ")", false);
+
+			if (status != BluetoothGatt.GATT_SUCCESS)
+				{
+				// 3 con el telefono ya "vinculado" es el emparejamiento viejo, no un fallo del comando.
+				if (status == 3 || status == 5 || status == 8 || status == 15)
+					{
+					BleReceiver.renovarVinculo(s, gatt);
+					return;
+					}
+
+				BleReceiver.fallarTodo(s, "No he podido preparar la conexion con el Shelly. Pulsa otra vez.");
+				return;
+				}
+
 			empezarEnvio(s);
 			}
 
@@ -162,8 +187,30 @@ public final class ShellyGattSession {
 			if (status != BluetoothGatt.GATT_SUCCESS)
 				{
 				String cual = nombreCaracteristica(characteristic);
-				// 5/15: hace falta cifrado. 3: el tipo de escritura no coincide con el firmware.
-				if ((status == 14 || status == 5 || status == 15) && s.reintentos < 5)
+				int props = characteristic.getProperties();
+				boolean admiteConRespuesta = (props & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0;
+				boolean admiteSinRespuesta = (props & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
+				// 5/15: hace falta cifrado. 3 con propiedad WRITE (props 8) es vinculo caducado, no el tipo de escritura.
+				if ((status == 5 || status == 8 || status == 15 || (status == 3 && admiteConRespuesta)) && s.reintentos < 1)
+					{
+					BleReceiver.trazar(s.ctx, "Escritura " + cual + " rechazada status=" + status + " props=" + props, false);
+					BleReceiver.renovarVinculo(s, gatt);
+					return;
+					}
+
+				if (status == 3 && admiteSinRespuesta && !admiteConRespuesta && s.reintentos < 2)
+					{
+					s.tipoEscritura 	= BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
+					s.reintentos++;
+					s.offset			= 0;
+					s.ctlEnviado		= false;
+					BleReceiver.trazar(s.ctx, "Status 3 en " + cual + " sin propiedad WRITE. Reintento sin respuesta.", false);
+					BleReceiver.main().postDelayed(new Runnable() { @Override public void run() { if(BleReceiver.sesion == s &&
+						 s.conectada) escribirLongitudShelly (); } }, 400);
+					return;
+					}
+
+				if ((status == 14) && s.reintentos < 5)
 					{
 					s.reintentos++;
 					s.offset			= 0;
@@ -174,27 +221,8 @@ public final class ShellyGattSession {
 					return;
 					}
 
-				if (status == 3 && s.reintentos < 4)
-					{
-					int usado		= characteristic.getWriteType();
-					int otro		= (usado == BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
-						? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-						: BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
-					if (s.tipoEscritura != otro)
-						{
-						s.tipoEscritura 	= otro;
-						s.reintentos++;
-						s.offset		= 0;
-						s.ctlEnviado		= false;
-						BleReceiver.trazar(s.ctx, "Status 3 en " + cual + ". Reintento sin/con respuesta (" + otro + ")", false);
-						BleReceiver.main().postDelayed(new Runnable() { @Override public void run() { if(BleReceiver.sesion == s &&
-							 s.conectada) escribirLongitudShelly (); } }, 400);
-						return;
-						}
-					}
-
-				BleReceiver.fin(s, "Error escribiendo " + cual + ": " + status
-					+ (status == 3 ? " (escritura no permitida; olvida el emparejamiento BT si acabas de actualizar el Shelly)" : ""));
+				BleReceiver.trazar(s.ctx, "Error escribiendo " + cual + " status=" + status + " props=" + props, false);
+				BleReceiver.fallarTodo(s, "El Shelly ha rechazado el envio. Si se repite, olvida el emparejamiento en Ajustes, Bluetooth, y pulsa otra vez.");
 				return;
 				}
 
