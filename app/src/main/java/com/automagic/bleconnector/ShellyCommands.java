@@ -278,12 +278,25 @@ public final class ShellyCommands {
         }
         JSONObject cn = r.optJSONObject("counts");
         if (cn != null) {
-            sb.append("Tiempo encendido: ").append(cn.optInt("on_time")).append(" min, ")
-                    .append(cn.optInt("switch_on")).append(" conexiones\n");
+            // Plug M: counts.on_time son segundos con la salida ON (sube ~1/s), no minutos.
+            // Es el acumulado desde el ultimo reset de contadores, no la sesion de carga.
+            sb.append("Tiempo salida ON: ").append(formatearDuracion(cn.optInt("on_time")))
+                    .append(", ").append(cn.optInt("switch_on")).append(" conexiones\n");
         }
         JSONArray er = r.optJSONArray("errors");
         if (er != null && er.length() > 0) sb.append("ERRORES: ").append(er.toString()).append('\n');
         return sb.toString().trim();
+    }
+
+    /** Segundos acumulados -> "11 h 47 min 0 s". */
+    private static String formatearDuracion(int segundos) {
+        if (segundos < 0) segundos = 0;
+        int h = segundos / 3600;
+        int m = (segundos % 3600) / 60;
+        int s = segundos % 60;
+        if (h > 0) return h + " h " + m + " min " + s + " s";
+        if (m > 0) return m + " min " + s + " s";
+        return s + " s";
     }
 
     private static String formatoInfo(JSONObject r) {

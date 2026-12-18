@@ -10,12 +10,23 @@
 		              android:layout_height="wrap_content"
 		              android:orientation="vertical"
 		              android:padding="16dp">
-			<!-- Control del servicio monitor en segundo plano -->
-			<Button android:id="@+id/btnToggleService"
-			        android:layout_width="match_parent"
-			        android:layout_height="wrap_content"
-			        android:layout_marginBottom="10dp"
-			        android:text="Activar monitor BLE (2º plano)"/>
+			<!-- Monitor push (baliza) e historial local. El log KVS se pide aparte, con "Log remoto". -->
+			<LinearLayout android:layout_width="match_parent"
+			              android:layout_height="wrap_content"
+			              android:orientation="horizontal">
+				<Button android:id="@+id/btnToggleService"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="2"
+				        android:layout_marginBottom="10dp"
+				        android:text="Activar monitor BLE (2º plano)"/>
+				<Button android:id="@+id/btnHistorialPush"
+				        android:layout_width="0dp"
+				        android:layout_height="wrap_content"
+				        android:layout_weight="1"
+				        android:layout_marginBottom="10dp"
+				        android:text="Historial push"/>
+			</LinearLayout>
 			<!-- Dispositivo seleccionado -->
 			<TextView android:layout_width="match_parent"
 			          android:layout_height="wrap_content"
@@ -165,6 +176,42 @@
 			        android:layout_height="wrap_content"
 			        android:text="Copiar log"/>
 			<Button android:id="@+id/btnVolver"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="Volver"/>
+		</LinearLayout>
+	</ScrollView>
+	<!-- ===================== HISTORIAL PUSH (baliza, rev-11) ===================== -->
+	<ScrollView android:id="@+id/vistaPush"
+	            android:layout_width="match_parent"
+	            android:layout_height="match_parent"
+	            android:visibility="gone">
+		<LinearLayout android:layout_width="match_parent"
+		              android:layout_height="wrap_content"
+		              android:orientation="vertical"
+		              android:padding="16dp">
+			<TextView style="@style/TituloSeccion"
+			          android:text="HISTORIAL PUSH BLE"/>
+			<TextView android:id="@+id/txtPush"
+			          android:layout_width="match_parent"
+			          android:layout_height="wrap_content"
+			          android:background="#1E1E1E"
+			          android:minHeight="220dp"
+			          android:padding="8dp"
+			          android:text="Sin eventos push todavia."
+			          android:textColor="#7CFF9A"
+			          android:textIsSelectable="true"
+			          android:textSize="12sp"
+			          android:typeface="monospace"/>
+			<Button android:id="@+id/btnLimpiarPush"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="Limpiar historial push"/>
+			<Button android:id="@+id/btnCopiarPush"
+			        android:layout_width="match_parent"
+			        android:layout_height="wrap_content"
+			        android:text="Copiar historial push"/>
+			<Button android:id="@+id/btnVolverPush"
 			        android:layout_width="match_parent"
 			        android:layout_height="wrap_content"
 			        android:text="Volver"/>
