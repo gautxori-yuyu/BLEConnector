@@ -36,6 +36,9 @@ import java.io.OutputStream;
 
 public class MainActivity extends Activity {
 
+	/** La notificacion abre esta pantalla ya en el historial push (uno solo, de todos los dispositivos). */
+	public static final String EXTRA_ABRIR_PUSH = "abrir_push";
+
 	private TextView txtDispositivo, txtDispositivoInfo, lblResultado, txtResultado, txtLog, txtPush;
 	private LinearLayout listaDispositivos;
 	private View vistaPrincipal, vistaLog, vistaPush;
@@ -205,6 +208,11 @@ public class MainActivity extends Activity {
 				public void onClick(View v) {
 					PushStore.limpiar(MainActivity.this);
 					refrescarPush(false);
+					if (ShellyMonitorService.isRunning) {
+						Intent refresco = new Intent(MainActivity.this, ShellyMonitorService.class);
+						refresco.setAction(ShellyMonitorService.ACTION_REFRESCAR_NOTIF);
+						startService(refresco);
+					}
 				}
 			});
 			enlazar(R.id.btnCopiarPush, new View.OnClickListener() {
@@ -241,10 +249,23 @@ public class MainActivity extends Activity {
 			}
 
 			refrescarTodo();
+			abrirPushSiPide(getIntent());
 		} catch (Throwable e) {
 			BleApp.guardar(this, e);
 			mostrarError(e);
 		}
+	}
+
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		setIntent(intent);
+		abrirPushSiPide(intent);
+	}
+
+	private void abrirPushSiPide(Intent intent) {
+		if (intent != null && intent.getBooleanExtra(EXTRA_ABRIR_PUSH, false))
+			mostrarPush(true);
 	}
 
 	@Override

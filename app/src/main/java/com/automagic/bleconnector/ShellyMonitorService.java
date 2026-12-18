@@ -44,8 +44,11 @@ import java.util.List;
  * anuncio no se reconocia. Hay un segundo intento sobre el anuncio crudo
  * (secuencia A9 0B 58 4D) por si el parser de Android no entrega el bloque.
  *
- * Una sola notificacion de estado (id fijo). Suena solo cuando cambia el
- * codigo de estado, no en cada repeticion del mismo anuncio.
+ * Una notificacion fija del servicio, con el ultimo aviso (no dice "monitor activo":
+ * si se ve, el monitor esta en marcha). Al desplegarla, el ultimo aviso de cada
+ * dispositivo, como mucho tres; con un solo dispositivo, sus tres ultimos.
+ * El numero de evento no sale aqui: queda en el historial. Suena otra notificacion,
+ * breve, solo cuando cambia el codigo de estado.
  */
 public class ShellyMonitorService extends Service {
 
@@ -56,6 +59,8 @@ public class ShellyMonitorService extends Service {
     private static final int SHELLY_MFG_ID = 0x0BA9;
     /** Una sola notificacion de estado, se actualiza en el sitio. */
     private static final int ID_NOTIF_ESTADO = 1001;
+    private static final int ID_NOTIF_SERVICIO = 1;
+    public static final String ACTION_REFRESCAR_NOTIF = "refrescar_notif";
 
     private BluetoothLeScanner scanner;
     private boolean escaneando = false;
@@ -65,7 +70,7 @@ public class ShellyMonitorService extends Service {
     public void onCreate() {
         super.onCreate();
         crearCanalesNotificacion();
-        startForeground(1, construirNotificacionServicio());
+        startForeground(ID_NOTIF_SERVICIO, construirNotificacionServicio());
         isRunning = true;
         LogStore.anotar("Servicio monitor BLE iniciado (LOW_POWER, MAC guardadas, sin pull GATT).");
         iniciarEscaneoBLE();
@@ -73,6 +78,10 @@ public class ShellyMonitorService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (ACTION_REFRESCAR_NOTIF.equals(intent != null ? intent.getAction() : null)) {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(ID_NOTIF_SERVICIO, construirNotificacionServicio());
+        }
         if (!escaneando) {
             iniciarEscaneoBLE();
         }
@@ -88,23 +97,48 @@ public class ShellyMonitorService extends Service {
     }
 
     private Notification construirNotificacionServicio() {
+        return construirResumen(CHANNEL_SERVICE, true);
+    }
+
+    /** Titulo = dispositivo. Texto = [mes.dia hora:minuto] mensaje, sin numero de evento. */
+    private Notification construirResumen(String canal, boolean fija) {
+        List<PushStore.Aviso> avisos = PushStore.paraNotificacion(this);
+        Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
+                ? new Notification.Builder(this, canal)
+                : new Notification.Builder(this);
+        b.setSmallIcon(R.drawable.ic_launcher)
+                .setContentIntent(pendienteHistorial(0))
+                .setOngoing(fija)
+                .setAutoCancel(false)
+                .setShowWhen(false);
+        if (fija) b.setPriority(Notification.PRIORITY_MIN);
+        if (!fija) b.setCategory(Notification.CATEGORY_EVENT);
+        if (avisos.isEmpty()) {
+            b.setContentTitle("BLEConnector");
+            return b.build();
+        }
+        PushStore.Aviso ultimo = avisos.get(0);
+        b.setContentTitle(ultimo.dispositivo + ":");
+        b.setContentText("[" + ultimo.cuando + "] " + ultimo.texto);
+        Notification.InboxStyle estilo = new Notification.InboxStyle();
+        estilo.setBigContentTitle(ultimo.dispositivo + ":");
+        for (int i = 0; i < avisos.size(); i++) {
+            PushStore.Aviso a = avisos.get(i);
+            estilo.addLine(a.dispositivo + ": [" + a.cuando + "] " + a.texto);
+        }
+        b.setStyle(estilo);
+        return b.build();
+    }
+
+    private PendingIntent pendienteHistorial(int request) {
         Intent abrirApp = new Intent(this, MainActivity.class);
+        abrirApp.putExtra(MainActivity.EXTRA_ABRIR_PUSH, true);
+        abrirApp.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= 23) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
-        PendingIntent pi = PendingIntent.getActivity(this, 0, abrirApp, flags);
-
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-                ? new Notification.Builder(this, CHANNEL_SERVICE)
-                : new Notification.Builder(this);
-
-        return b.setContentTitle("Monitor BLE activo")
-                .setSmallIcon(R.drawable.ic_launcher)
-                .setOngoing(true)
-                .setPriority(Notification.PRIORITY_MIN)
-                .setContentIntent(pi)
-                .build();
+        return PendingIntent.getActivity(this, request, abrirApp, flags);
     }
 
     private void iniciarEscaneoBLE() {
@@ -243,7 +277,8 @@ public class ShellyMonitorService extends Service {
         LogStore.anotar("Broadcast BLE " + linea);
 
         boolean cambioReal = PushStore.registrarPush(this, idEvento, estado, linea);
-        actualizarNotificacionUnica(nombreDev, idEvento, resumen, cambioReal);
+        PushStore.anotarAviso(this, nombreDev, resumen);
+        actualizarNotificaciones(cambioReal);
 
         // Avisa a la pantalla si el historial push o el log estan abiertos.
         // No se llama a sincronizarYLeerLog: el KVS es un pull manual.
@@ -255,41 +290,41 @@ public class ShellyMonitorService extends Service {
         }
     }
 
-    private void actualizarNotificacionUnica(String nombreDev, int idEvento, String resumen, boolean sonar) {
-        Intent abrirApp = new Intent(this, MainActivity.class);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        PendingIntent pi = PendingIntent.getActivity(this, ID_NOTIF_ESTADO, abrirApp, flags);
+    private void actualizarNotificaciones(boolean sonar) {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        nm.notify(ID_NOTIF_SERVICIO, construirNotificacionServicio());
+        if (!sonar) return;
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
                 ? new Notification.Builder(this, CHANNEL_ALERTS)
                 : new Notification.Builder(this);
-        // Actualizar el mismo id no vuelve a sacar el aviso ni el sonido.
-        // Si el estado cambio, se cancela y se publica de nuevo.
-        b.setContentTitle(nombreDev + " (evento #" + idEvento + ")")
-                .setContentText(resumen)
-                .setSmallIcon(R.drawable.ic_launcher)
+        List<PushStore.Aviso> avisos = PushStore.paraNotificacion(this);
+        if (avisos.isEmpty()) return;
+        PushStore.Aviso ultimo = avisos.get(0);
+        b.setSmallIcon(R.drawable.ic_launcher)
+                .setContentIntent(pendienteHistorial(ID_NOTIF_ESTADO))
+                .setContentTitle(ultimo.dispositivo + ":")
+                .setContentText("[" + ultimo.cuando + "] " + ultimo.texto)
                 .setWhen(System.currentTimeMillis())
                 .setShowWhen(true)
                 .setCategory(Notification.CATEGORY_EVENT)
-                .setAutoCancel(false)
-                .setContentIntent(pi);
-        if (sonar) {
-            b.setOnlyAlertOnce(false);
-            b.setPriority(Notification.PRIORITY_HIGH);
-            if (Build.VERSION.SDK_INT < 26) {
-                b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
-            }
-        } else {
-            b.setOnlyAlertOnce(true);
-            b.setPriority(Notification.PRIORITY_DEFAULT);
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(false)
+                .setPriority(Notification.PRIORITY_HIGH);
+        if (Build.VERSION.SDK_INT < 26) {
+            b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
         }
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (nm != null) {
-            if (sonar) nm.cancel(ID_NOTIF_ESTADO);
-            nm.notify(ID_NOTIF_ESTADO, b.build());
+        if (Build.VERSION.SDK_INT >= 26) {
+            b.setTimeoutAfter(12000);
         }
+        Notification.InboxStyle estilo = new Notification.InboxStyle();
+        for (int i = 0; i < avisos.size(); i++) {
+            PushStore.Aviso a = avisos.get(i);
+            estilo.addLine(a.dispositivo + ": [" + a.cuando + "] " + a.texto);
+        }
+        b.setStyle(estilo);
+        nm.cancel(ID_NOTIF_ESTADO);
+        nm.notify(ID_NOTIF_ESTADO, b.build());
     }
 
     private void crearCanalesNotificacion() {
