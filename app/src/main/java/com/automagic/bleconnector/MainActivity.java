@@ -36,10 +36,10 @@ import java.io.OutputStream;
 
 public class MainActivity extends Activity {
 
-	private TextView txtDispositivo, txtDispositivoInfo, lblResultado, txtResultado, txtLog;
+	private TextView txtDispositivo, txtDispositivoInfo, lblResultado, txtResultado, txtLog, txtPush;
 	private LinearLayout listaDispositivos;
-	private View vistaPrincipal, vistaLog;
-	private ScrollView scrollLog;
+	private View vistaPrincipal, vistaLog, vistaPush;
+	private ScrollView scrollLog, scrollPush;
 
 	private static final int REQ_EXPORTAR = 201;
 	private static final int REQ_IMPORTAR = 202;
@@ -48,15 +48,19 @@ public class MainActivity extends Activity {
 	private String cmdPendiente;
 	private String[] paresPendientes;
 	private boolean modoLogActivo = false;
+	private boolean modoPushActivo = false;
 	private boolean resultadoVisible = true;
 
-	/** Recibe el aviso interno de la app cada vez que cambia el log o el resultado. */
+	/** Recibe el aviso interno de la app cada vez que cambia el log, el resultado o el historial push. */
 	private final BroadcastReceiver logReceiver = new BroadcastReceiver() {
 		@Override
 		public void onReceive(Context context, Intent intent) {
 			refrescarResultado();
 			if (modoLogActivo)
 				refrescarLog(true);
+			// El monitor avisa con LOG tambien cuando entra un anuncio push.
+			if (modoPushActivo)
+				refrescarPush(true);
 		}
 	};
 
@@ -90,10 +94,13 @@ public class MainActivity extends Activity {
 			lblResultado = (TextView) findViewById(R.id.lblResultado);
 			txtResultado = (TextView) findViewById(R.id.txtResultado);
 			txtLog = (TextView) findViewById(R.id.txtLog);
+			txtPush = (TextView) findViewById(R.id.txtPush);
 			listaDispositivos = (LinearLayout) findViewById(R.id.listaDispositivos);
 			vistaPrincipal = findViewById(R.id.vistaPrincipal);
 			vistaLog = findViewById(R.id.vistaLog);
+			vistaPush = findViewById(R.id.vistaPush);
 			scrollLog = (ScrollView) vistaLog;
+			scrollPush = (ScrollView) vistaPush;
 
 			enlazar(R.id.btnOn, new View.OnClickListener() {
 				@Override
@@ -129,6 +136,12 @@ public class MainActivity extends Activity {
 				@Override
 				public void onClick(View v) {
 					alternarServicioMonitor();
+				}
+			});
+			enlazar(R.id.btnHistorialPush, new View.OnClickListener() {
+				@Override
+				public void onClick(View v) {
+					mostrarPush(true);
 				}
 			});
 			enlazar(R.id.btnInfo, new View.OnClickListener() {
@@ -187,6 +200,25 @@ public class MainActivity extends Activity {
 					mostrarLog(false);
 				}
 			});
+			enlazar(R.id.btnLimpiarPush, new View.OnClickListener() {
+				@Override
+				public void onClick(View v) {
+					PushStore.limpiar(MainActivity.this);
+					refrescarPush(false);
+				}
+			});
+			enlazar(R.id.btnCopiarPush, new View.OnClickListener() {
+				@Override
+				public void onClick(View v) {
+					copiarAlPortapapeles("push", txtPush.getText().toString(), "Historial push copiado");
+				}
+			});
+			enlazar(R.id.btnVolverPush, new View.OnClickListener() {
+				@Override
+				public void onClick(View v) {
+					mostrarPush(false);
+				}
+			});
 
 			View.OnClickListener toggleResultado = new View.OnClickListener() {
 				@Override
@@ -231,6 +263,8 @@ public class MainActivity extends Activity {
 		actualizarTextoBotonServicio();
 		if (modoLogActivo)
 			refrescarLog(true);
+		if (modoPushActivo)
+			refrescarPush(true);
 	}
 
 	@Override
@@ -246,6 +280,8 @@ public class MainActivity extends Activity {
 	public void onBackPressed() {
 		if (modoLogActivo) {
 			mostrarLog(false);
+		} else if (modoPushActivo) {
+			mostrarPush(false);
 		} else {
 			super.onBackPressed();
 		}
@@ -298,6 +334,7 @@ public class MainActivity extends Activity {
 	}
 
 	private void solicitarLogRemoto() {
+		// Pull explicito del KVS (reloj + text:200 + log_xiaomi). El monitor push no lo hace solo.
 		DeviceStore.BleDeviceConfig d = dispositivoActual();
 		if (d == null) return;
 		if (!permisosConcedidos()) {
@@ -317,7 +354,8 @@ public class MainActivity extends Activity {
 	@Override
 	public boolean onCreateOptionsMenu(Menu menu) {
 		menu.add(0, 1, 0, "Registro (log)");
-		menu.add(0, 2, 1, "Permisos Bluetooth");
+		menu.add(0, 6, 1, "Historial Push BLE");
+		menu.add(0, 2, 2, "Permisos Bluetooth");
 		menu.add(0, 3, 2, "Ayuda: intents para Automagic");
 		menu.add(0, 4, 3, "Exportar dispositivos");
 		menu.add(0, 5, 4, "Importar dispositivos");
@@ -329,6 +367,9 @@ public class MainActivity extends Activity {
 		switch (item.getItemId()) {
 			case 1:
 				mostrarLog(true);
+				return true;
+			case 6:
+				mostrarPush(true);
 				return true;
 			case 2:
 				pedirPermisos();
@@ -352,12 +393,34 @@ public class MainActivity extends Activity {
 
 	private void mostrarLog(boolean activar) {
 		modoLogActivo = activar;
-		vistaLog.setVisibility(activar ? View.VISIBLE : View.GONE);
-		vistaPrincipal.setVisibility(activar ? View.GONE : View.VISIBLE);
+		if (activar)
+			modoPushActivo = false;
+		aplicarVisibilidadVistas();
 		if (activar)
 			refrescarLog(true);
-		else
+		else if (!modoPushActivo)
 			refrescarTodo();
+	}
+
+	/** Historial local de anuncios push. No sustituye al log de ejecucion ni al pull KVS. */
+	private void mostrarPush(boolean activar) {
+		modoPushActivo = activar;
+		if (activar)
+			modoLogActivo = false;
+		aplicarVisibilidadVistas();
+		if (activar)
+			refrescarPush(true);
+		else if (!modoLogActivo)
+			refrescarTodo();
+	}
+
+	private void aplicarVisibilidadVistas() {
+		if (vistaLog != null)
+			vistaLog.setVisibility(modoLogActivo ? View.VISIBLE : View.GONE);
+		if (vistaPush != null)
+			vistaPush.setVisibility(modoPushActivo ? View.VISIBLE : View.GONE);
+		if (vistaPrincipal != null)
+			vistaPrincipal.setVisibility((modoLogActivo || modoPushActivo) ? View.GONE : View.VISIBLE);
 	}
 
 	private void refrescarTodo() {
@@ -375,6 +438,20 @@ public class MainActivity extends Activity {
 				@Override
 				public void run() {
 					scrollLog.fullScroll(View.FOCUS_DOWN);
+				}
+			});
+		}
+	}
+
+	private void refrescarPush(boolean alFinal) {
+		if (txtPush == null)
+			return;
+		txtPush.setText(PushStore.obtenerTextoCompleto(this));
+		if (alFinal && scrollPush != null) {
+			scrollPush.post(new Runnable() {
+				@Override
+				public void run() {
+					scrollPush.fullScroll(View.FOCUS_DOWN);
 				}
 			});
 		}
