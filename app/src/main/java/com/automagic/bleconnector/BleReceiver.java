@@ -265,15 +265,23 @@ public class BleReceiver extends BroadcastReceiver
 
 		if (payloadStr == null && orden.cmd != null)
 			{
-			try 
+			if (!"shelly".equalsIgnoreCase(mode))
 				{
-				payloadStr			= ShellyCommands.construir(orden.cmd, intent);
+				// En modo "generic", el payload (UUID o UUID|HEX:...) viene en el extra "params" o vacio para "explore"
+				String p = intent.getStringExtra("params");
+				payloadStr = (p != null) ? p : "";
 				}
-
-			catch (Exception e)
+			else
 				{
-				rechazar(context, orden, "Orden no valida (" + orden.cmd + "): " + e.getMessage());
-				return;
+				try
+					{
+					payloadStr = ShellyCommands.construir(orden.cmd, intent);
+					}
+				catch (Exception e)
+					{
+					rechazar(context, orden, "Orden no valida (" + orden.cmd + "): " + e.getMessage());
+					return;
+					}
 				}
 			}
 
@@ -433,8 +441,15 @@ public class BleReceiver extends BroadcastReceiver
 		s.originalPayload	= o.payload;
 		s.datos 			= o.datos;
 		s.authIntentada 	= false;
-		ShellyGattSession.prepararEnvio(s);
-		ShellyGattSession.escribirLongitudShelly();
+		if (BleGattTransport.esModoShelly(s))
+			{
+			ShellyGattSession.prepararEnvio(s);
+			ShellyGattSession.escribirLongitudShelly();
+			}
+		else
+			{
+			GenericGattProtocol.iniciarProtocolo(s.gatt, s);
+			}
 		}
 
 	private static void abrirConexion(Context app, BluetoothDevice device, 
@@ -464,11 +479,11 @@ public class BleReceiver extends BroadcastReceiver
 
 			if (Build.VERSION.SDK_INT >= 23)
 				{
-				gatt				= device.connectGatt(app, false, ShellyGattSession.CALLBACK, 2);
+				gatt				= device.connectGatt(app, false, BleGattTransport.CALLBACK, 2);
 				}
-			else 
+			else
 				{
-				gatt				= device.connectGatt(app, false, ShellyGattSession.CALLBACK);
+				gatt				= device.connectGatt(app, false, BleGattTransport.CALLBACK);
 				}
 
 			synchronized(LOCK)
@@ -502,7 +517,7 @@ public class BleReceiver extends BroadcastReceiver
 
 		if (ok)
 			{
-			trazar(s.ctx, "Shelly OK: " + abreviar(ShellyCommands.json(result), 300), false);
+			trazar(s.ctx, "Dispositivo BLE OK: " + abreviar(ShellyCommands.json(result), 300), false);
 			}
 		else 
 			{
@@ -646,11 +661,7 @@ public class BleReceiver extends BroadcastReceiver
 			{
 			// Cancelamos cualquier reintento programado en el hilo principal
 			// para evitar que se ejecute sobre una sesion ya cerrada.
-			if (sesion.tareaReintento != null)
-				{
-				main().removeCallbacks(sesion.tareaReintento);
-				sesion.tareaReintento = null;
-				}
+			BleGattTransport.cancelarTareaPendiente(sesion);
 
 			if (sesion.actual != null || !sesion.cola.isEmpty())
 				{

@@ -44,15 +44,16 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <activity
-            android:name=".MainActivity"
+	<activity
+	    android:name=".MainActivity"
             android:label="BLEConnector"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+	    android:exported="true"
+	    android:launchMode="singleTop">
+	    <intent-filter>
+	        <action android:name="android.intent.action.MAIN" />
+	        <category android:name="android.intent.category.LAUNCHER" />
+	    </intent-filter>
+	</activity>
 
         <receiver
             android:name=".BleReceiver"

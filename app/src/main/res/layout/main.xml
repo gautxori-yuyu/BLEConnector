@@ -2,149 +2,137 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
              android:layout_width="match_parent"
              android:layout_height="match_parent">
-	<!-- ===================== VISTA PRINCIPAL ===================== -->
-	<ScrollView android:id="@+id/vistaPrincipal"
-	            android:layout_width="match_parent"
-	            android:layout_height="match_parent">
+
+	<!-- ===================== VISTA PRINCIPAL (FIJA, SIN SCROLL GLOBAL) ===================== -->
+	<LinearLayout android:id="@+id/vistaPrincipal"
+	              android:layout_width="match_parent"
+	              android:layout_height="match_parent"
+	              android:orientation="vertical"
+	              android:paddingLeft="14dp"
+	              android:paddingRight="14dp"
+	              android:paddingTop="10dp"
+	              android:paddingBottom="10dp">
+
+		<!-- Monitor push e historial -->
 		<LinearLayout android:layout_width="match_parent"
 		              android:layout_height="wrap_content"
-		              android:orientation="vertical"
-		              android:padding="16dp">
-			<!-- Monitor push (baliza) e historial local. El log KVS se pide aparte, con "Log remoto". -->
-			<LinearLayout android:layout_width="match_parent"
-			              android:layout_height="wrap_content"
-			              android:orientation="horizontal">
-				<Button android:id="@+id/btnToggleService"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="2"
-				        android:layout_marginBottom="10dp"
-				        android:text="Activar monitor BLE (2º plano)"/>
-				<Button android:id="@+id/btnHistorialPush"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:layout_marginBottom="10dp"
-				        android:text="Historial push"/>
-			</LinearLayout>
-			<!-- Dispositivo seleccionado -->
-			<TextView android:layout_width="match_parent"
-			          android:layout_height="wrap_content"
-			          android:text="DISPOSITIVO SELECCIONADO"
-			          android:textColor="#757575"
-			          android:textSize="12sp"
-			          android:textStyle="bold"/>
-			<TextView android:id="@+id/txtDispositivo"
-			          android:layout_width="match_parent"
-			          android:layout_height="wrap_content"
-			          android:paddingTop="2dp"
-			          android:text="-"
-			          android:textSize="22sp"
-			          android:textStyle="bold"/>
-			<TextView android:id="@+id/txtDispositivoInfo"
-			          android:layout_width="match_parent"
-			          android:layout_height="wrap_content"
-			          android:paddingBottom="8dp"
-			          android:textColor="#616161"
-			          android:textSize="13sp"/>
-			<!-- Control -->
-			<TextView style="@style/TituloSeccion"
-			          android:text="CONTROL"/>
-			<LinearLayout android:layout_width="match_parent"
-			              android:layout_height="wrap_content"
-			              android:orientation="horizontal">
-				<Button android:id="@+id/btnOn"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:text="Encender"/>
-				<Button android:id="@+id/btnOff"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:text="Apagar"/>
-				<Button android:id="@+id/btnToggle"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:text="Alternar"/>
-			</LinearLayout>
-			<!-- Lectura -->
-			<TextView style="@style/TituloSeccion"
-			          android:text="CONSUMO E INFORMACION"/>
-			<LinearLayout android:layout_width="match_parent"
-			              android:layout_height="wrap_content"
-			              android:orientation="horizontal">
-				<Button android:id="@+id/btnPower"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:text="Leer consumo"/>
-				<Button android:id="@+id/btnLogRemoto"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:text="Log remoto"/>
-			</LinearLayout>
-			<LinearLayout android:layout_width="match_parent"
-			              android:layout_height="wrap_content"
-			              android:orientation="horizontal">
-				<Button android:id="@+id/btnInfo"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:text="Datos"/>
-				<Button android:id="@+id/btnStatus"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:text="Estado"/>
-				<Button android:id="@+id/btnConfig"
-				        android:layout_width="0dp"
-				        android:layout_height="wrap_content"
-				        android:layout_weight="1"
-				        android:text="Config."/>
-			</LinearLayout>
-			<Button android:id="@+id/btnAjustes"
-			        android:layout_width="match_parent"
+		              android:orientation="horizontal"
+		              android:layout_marginBottom="6dp">
+			<Button android:id="@+id/btnToggleService"
+			        android:layout_width="0dp"
 			        android:layout_height="wrap_content"
-			        android:text="Ajustes del dispositivo..."/>
-			<!-- Resultado conmutable -->
-			<TextView android:id="@+id/lblResultado"
-			          style="@style/TituloSeccion"
-			          android:clickable="true"
-			          android:focusable="true"
-			          android:text="RESULTADO ▼"/>
+			        android:layout_weight="2"
+			        android:text="Activar monitor BLE (2º plano)"/>
+			<Button android:id="@+id/btnHistorialPush"
+			        android:layout_width="0dp"
+			        android:layout_height="wrap_content"
+			        android:layout_weight="1"
+			        android:text="Historial push"/>
+		</LinearLayout>
+
+		<!-- Selector de dispositivo grande y limpio -->
+		<LinearLayout android:layout_width="match_parent"
+		              android:layout_height="wrap_content"
+		              android:orientation="horizontal"
+		              android:gravity="center_vertical">
+			<Spinner android:id="@+id/spnDispositivos"
+			         android:layout_width="0dp"
+			         android:layout_height="wrap_content"
+			         android:layout_weight="1"/>
+			<Button android:id="@+id/btnGestionarDispositivo"
+			        style="?android:attr/buttonStyleSmall"
+			        android:layout_width="wrap_content"
+			        android:layout_height="wrap_content"
+			        android:layout_marginLeft="6dp"
+			        android:text="Gestionar"/>
+		</LinearLayout>
+
+		<TextView android:id="@+id/txtDispositivoInfo"
+		          android:layout_width="match_parent"
+		          android:layout_height="wrap_content"
+		          android:paddingTop="2dp"
+		          android:paddingBottom="4dp"
+		          android:textColor="#616161"
+		          android:textSize="13sp"/>
+
+		<!-- Control (botones dinamicos segun perfil) -->
+		<TextView style="@style/TituloSeccion"
+		          android:text="CONTROL"/>
+		<LinearLayout android:id="@+id/layoutControlBotones"
+		              android:layout_width="match_parent"
+		              android:layout_height="wrap_content"
+		              android:orientation="horizontal"/>
+
+		<!-- Informacion (Propiedades vs Estado) -->
+		<TextView style="@style/TituloSeccion"
+		          android:text="INFORMACION"/>
+		<LinearLayout android:layout_width="match_parent"
+		              android:layout_height="wrap_content"
+		              android:orientation="horizontal">
+			<Button android:id="@+id/btnInfoPropiedades"
+			        android:layout_width="0dp"
+			        android:layout_height="wrap_content"
+			        android:layout_weight="1"
+			        android:text="Propiedades"/>
+			<Button android:id="@+id/btnInfoEstado"
+			        android:layout_width="0dp"
+			        android:layout_height="wrap_content"
+			        android:layout_weight="1"
+			        android:text="Estado"/>
+		</LinearLayout>
+
+		<!-- Configuracion -->
+		<TextView style="@style/TituloSeccion"
+		          android:text="CONFIGURACION"/>
+		<Button android:id="@+id/btnConfiguracion"
+		        android:layout_width="match_parent"
+		        android:layout_height="wrap_content"
+		        android:text="Ajustes del dispositivo..."/>
+
+		<!-- Cabecera de resultado -->
+		<TextView android:id="@+id/lblResultado"
+		          style="@style/TituloSeccion"
+		          android:clickable="true"
+		          android:focusable="true"
+		          android:text="RESULTADO &#9660;"/>
+
+		<!-- Area central flexible con scroll interno exclusivo para el texto de salida -->
+		<ScrollView android:id="@+id/scrollResultado"
+		            android:layout_width="match_parent"
+		            android:layout_height="0dp"
+		            android:layout_weight="1"
+		            android:fillViewport="true"
+		            android:background="#ECEFF1">
 			<TextView android:id="@+id/txtResultado"
 			          android:layout_width="match_parent"
 			          android:layout_height="wrap_content"
-			          android:background="#ECEFF1"
 			          android:clickable="true"
 			          android:focusable="true"
-			          android:minHeight="90dp"
 			          android:padding="10dp"
 			          android:text="Sin resultados todavia."
 			          android:textColor="#263238"
 			          android:textIsSelectable="true"
 			          android:textSize="13sp"
 			          android:typeface="monospace"/>
+		</ScrollView>
+
+		<!-- Botones fijos al ras inferior de la pantalla -->
+		<LinearLayout android:layout_width="match_parent"
+		              android:layout_height="wrap_content"
+		              android:orientation="horizontal"
+		              android:paddingTop="4dp">
 			<Button android:id="@+id/btnCopiarResultado"
-			        android:layout_width="match_parent"
+			        android:layout_width="0dp"
 			        android:layout_height="wrap_content"
+			        android:layout_weight="1"
 			        android:text="Copiar resultado"/>
-			<!-- Lista de dispositivos -->
-			<TextView style="@style/TituloSeccion"
-			          android:text="DISPOSITIVOS (pulsa para seleccionar)"/>
-			<LinearLayout android:id="@+id/listaDispositivos"
-			              android:layout_width="match_parent"
-			              android:layout_height="wrap_content"
-			              android:orientation="vertical"/>
-			<Button android:id="@+id/btnAnadir"
-			        android:layout_width="match_parent"
+			<Button android:id="@+id/btnLimpiarResultado"
+			        android:layout_width="0dp"
 			        android:layout_height="wrap_content"
-			        android:text="+ Anadir dispositivo"/>
+			        android:layout_weight="1"
+			        android:text="Limpiar"/>
 		</LinearLayout>
-	</ScrollView>
+	</LinearLayout>
 	<!-- ===================== VISTA DE LOG ===================== -->
 	<ScrollView android:id="@+id/vistaLog"
 	            android:layout_width="match_parent"
@@ -181,7 +169,8 @@
 			        android:text="Volver"/>
 		</LinearLayout>
 	</ScrollView>
-	<!-- ===================== HISTORIAL PUSH (baliza, rev-11) ===================== -->
+
+	<!-- ===================== HISTORIAL DE FUNCIONAMIENTO PUSH ===================== -->
 	<ScrollView android:id="@+id/vistaPush"
 	            android:layout_width="match_parent"
 	            android:layout_height="match_parent"
@@ -191,14 +180,14 @@
 		              android:orientation="vertical"
 		              android:padding="16dp">
 			<TextView style="@style/TituloSeccion"
-			          android:text="HISTORIAL PUSH BLE"/>
+			          android:text="HISTORIAL DE FUNCIONAMIENTO"/>
 			<TextView android:id="@+id/txtPush"
 			          android:layout_width="match_parent"
 			          android:layout_height="wrap_content"
 			          android:background="#1E1E1E"
 			          android:minHeight="220dp"
 			          android:padding="8dp"
-			          android:text="Sin eventos push todavia."
+			          android:text="Sin eventos registrados todavia."
 			          android:textColor="#7CFF9A"
 			          android:textIsSelectable="true"
 			          android:textSize="12sp"
@@ -206,15 +195,16 @@
 			<Button android:id="@+id/btnLimpiarPush"
 			        android:layout_width="match_parent"
 			        android:layout_height="wrap_content"
-			        android:text="Limpiar historial push"/>
+			        android:text="Limpiar historial"/>
 			<Button android:id="@+id/btnCopiarPush"
 			        android:layout_width="match_parent"
 			        android:layout_height="wrap_content"
-			        android:text="Copiar historial push"/>
+			        android:text="Copiar historial"/>
 			<Button android:id="@+id/btnVolverPush"
 			        android:layout_width="match_parent"
 			        android:layout_height="wrap_content"
 			        android:text="Volver"/>
 		</LinearLayout>
 	</ScrollView>
+
 </FrameLayout>
