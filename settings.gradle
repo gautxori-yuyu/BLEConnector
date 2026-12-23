@@ -1,1 +1,10 @@
-include 'app'
+// ============================================================================
+// CONFIGURACIÓN DE MÓDULOS DEL PROYECTO
+// ============================================================================
+
+// Nombre general del proyecto en el IDE
+rootProject.name = "BLEConnector"
+
+// Lista de módulos que AIDE+ debe compilar.
+// ':app' apunta a la carpeta 'app/' que contiene tu aplicación principal.
+include ':app'

@@ -1,43 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingLeft="20dp"
-    android:paddingRight="20dp"
-    android:paddingTop="8dp">
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:orientation="vertical"
+	android:paddingLeft="10dp"
+	android:paddingRight="10dp"
+	android:paddingTop="8dp">
 
-    <EditText
-        android:id="@+id/dlgId"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="ID / nombre (ej. salon)"
-        android:inputType="text"
-        android:singleLine="true" />
+	<TextView
+		android:layout_width="wrap_content"
+		android:layout_height="wrap_content"
+		android:text="Perfil del dispositivo"
+		android:textStyle="bold" />
 
-    <EditText
-        android:id="@+id/dlgMac"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="MAC BLE (AA:BB:CC:DD:EE:FF)"
-        android:inputType="textCapCharacters"
-        android:singleLine="true" />
+	<Spinner
+		android:id="@+id/spnTipoDispositivo"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginBottom="8dp" />
 
-    <EditText
-        android:id="@+id/dlgUser"
-        android:layout_width="match_parent"
+    <TextView
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:hint="Usuario"
-        android:inputType="text"
-        android:singleLine="true"
-        android:text="admin" />
+        android:text="Nombre / ID (ej. enchufe_salon)" />
+	<EditText
+		android:id="@+id/dlgId"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:hint="ID / nombre (ej. salon)"
+		android:inputType="text"
+		android:singleLine="true" />
 
-    <EditText
-        android:id="@+id/dlgPass"
-        android:layout_width="match_parent"
+    <TextView
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:hint="Clave del Shelly (vacio si no tiene)"
-        android:inputType="textPassword"
-        android:singleLine="true" />
+        android:layout_marginTop="8dp"
+        android:text="Direccion MAC BLE (AA:BB:CC:DD:EE:FF)" />
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:orientation="horizontal"
+		android:gravity="center_vertical">
+
+		<EditText
+			android:id="@+id/dlgMac"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:hint="MAC BLE (AA:BB:CC:DD:EE:FF)"
+			android:inputType="textCapCharacters"
+			android:singleLine="true" />
+
+		<Button
+			android:id="@+id/btnEscanearBle"
+			style="?android:attr/buttonStyleSmall"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:layout_marginLeft="6dp"
+			android:text="Escanear" />
+	</LinearLayout>
+
+	<LinearLayout
+		android:id="@+id/layoutCredencialesShelly"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:orientation="vertical"
+		android:layout_marginTop="8dp">
+
+	        <TextView
+	            android:layout_width="wrap_content"
+	            android:layout_height="wrap_content"
+	            android:text="Usuario RPC (por defecto: admin)" />
+
+		<EditText
+			android:id="@+id/dlgUser"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:hint="Usuario"
+			android:inputType="text"
+			android:singleLine="true"
+			android:text="admin" />
+
+	        <TextView
+	            android:layout_width="wrap_content"
+	            android:layout_height="wrap_content"
+	            android:layout_marginTop="8dp"
+	            android:text="Contrasena RPC (opcional)" />
+
+		<EditText
+			android:id="@+id/dlgPass"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:hint="Clave del Shelly (vacio si no tiene)"
+			android:inputType="textPassword"
+			android:singleLine="true" />
+	</LinearLayout>
 
 </LinearLayout>

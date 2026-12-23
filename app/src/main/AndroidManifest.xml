@@ -20,11 +20,23 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- ====================================================================
+         2. DECLARACIÓN DE LA APLICACIÓN Y SUS COMPONENTES
+         ==================================================================== -->
     <application
         android:name=".BleApp"
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
         android:label="BLEConnector">
+
+        <!-- PANTALLA PRINCIPAL (Activity)
+             Toda pantalla debe declararse aquí. El 'intent-filter' MAIN/LAUNCHER
+             indica que esta es la pantalla que se abre al pulsar el icono. -->
+        <!-- Si creas segundas pantallas o servicios en segundo plano para BLE,
+             deben registrarse aquí dentro de <application>:
+        <activity android:name=".DeviceControlActivity" android:exported="false" />
+        <service android:name=".BluetoothLeService" android:exported="false" />
+        -->
 
         <service
             android:name=".ShellyMonitorService"
@@ -32,15 +44,16 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <activity
-            android:name=".MainActivity"
+	<activity
+	    android:name=".MainActivity"
             android:label="BLEConnector"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+	    android:exported="true"
+	    android:launchMode="singleTop">
+	    <intent-filter>
+	        <action android:name="android.intent.action.MAIN" />
+	        <category android:name="android.intent.category.LAUNCHER" />
+	    </intent-filter>
+	</activity>
 
         <receiver
             android:name=".BleReceiver"
@@ -49,6 +62,9 @@
             <intent-filter>
                 <action android:name="com.automagic.bleconnector.SEND" />
                 <action android:name="com.automagic.bleconnector.SYNC_AND_FETCH_LOG" />
+                <!-- para encender y apagar el monitor BLE desde Automagic -->
+                <action android:name="com.automagic.bleconnector.START_MONITOR" />
+                <action android:name="com.automagic.bleconnector.STOP_MONITOR" />
             </intent-filter>
         </receiver>
 

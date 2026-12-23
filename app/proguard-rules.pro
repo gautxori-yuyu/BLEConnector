@@ -1,4 +1,6 @@
 # Add project specific ProGuard rules here.
+#   Reglas de protección para que el optimizador no borre clases o métodos
+#   si algún día activas minifyEnabled true.
 # By default, the flags in this file are appended to flags specified
 # in C:\tools\adt-bundle-windows-x86_64-20131030\sdk/tools/proguard/proguard-android.txt
 # You can edit the include path and order by changing the proguardFiles
@@ -16,26 +18,37 @@
 #   public *;
 #}
 
-#如果你想开启下面某项规则 把#删除即可 不过下面的只是例子 具体规则还得你自己根据项目写
+# Mientras tengas minifyEnabled false en tu app/build.gradle, este archivo no hace nada. Pero
+# si algún día activas minifyEnabled true para reducir el tamaño del APK o proteger tu código 
+# contra ingeniería inversa, el optimizador renombrará tus clases a a.class, b.class, etc. 
+# Este archivo sirve para poner excepciones
 
+# ============================================================================
+# REGLAS DE PROGUARD / R8 (OFUSCACIÓN Y OPTIMIZACIÓN)
+# Nota: Si quieres activar alguna regla comentada con '#', simplemente borra
+# el '#' inicial. Los bloques siguientes son plantillas de ejemplo; debes
+# adaptarlos a las clases reales de tu proyecto.
+# ============================================================================
 
 # ==============================
-# 1. 警告抑制（减少构建日志噪音）---默认开启
+# 1. SUPRESIÓN DE ADVERTENCIAS (Reduce el ruido en el log de compilación) --- ACTIVADO POR DEFECTO
 # ==============================
--dontnote **                           # 忽略所有"note"级别的警告
--dontwarn **                           # 忽略所有"warning"级别的警告
-# 典型使用场景：
-# - 当第三方库存在潜在兼容性问题但不影响运行时
-# - 当明确知道某些警告可以安全忽略时
+-dontnote **                           # Ignora todas las notas informativas ("note")
+-dontwarn **                           # Ignora todas las advertencias ("warning")
+# Cuándo se usa:
+# - Cuando una librería de terceros lanza avisos de compatibilidad que no afectan en ejecución.
+# - Cuando sabes con seguridad que ciertas advertencias se pueden ignorar.
 
 # ==============================
-# 2. 字典文件配置（增强混淆强度）默认使用ConfusionDictionary.txt字典混淆
+# 2. DICCIONARIO DE OFUSCACIÓN (Aumenta la dificultad de ingeniería inversa)
+# Por defecto usa 'ConfusionDictionary.txt' si existe en la carpeta app/.
 # ==============================
-# 需要提前准备一个文本文件（如 ConfusionDictionary.txt），每行一个单词
--packageobfuscationdictionary ConfusionDictionary.txt  # 包名混淆字典
--classobfuscationdictionary ConfusionDictionary.txt    # 类名混淆字典
--obfuscationdictionary ConfusionDictionary.txt         # 方法/字段名混淆字典
-# 字典文件示例内容：
+# Requiere crear un archivo de texto (ej. ConfusionDictionary.txt) con una palabra por línea.
+# En lugar de renombrar clases a a, b, c, usará las palabras de tu lista:
+-packageobfuscationdictionary ConfusionDictionary.txt  # Diccionario para nombres de paquetes
+-classobfuscationdictionary ConfusionDictionary.txt    # Diccionario para nombres de clases
+-obfuscationdictionary ConfusionDictionary.txt         # Diccionario para métodos y variables
+# Ejemplo de contenido para ConfusionDictionary.txt:
 # a
 # b
 # myApp
@@ -43,17 +56,17 @@
 # alpha
 
 # ==============================
-# 3. 基础配置
+# 3. CONFIGURACIÓN BÁSICA DEL OPTIMIZADOR
 # ==============================
-#-optimizationpasses 5                  # 优化迭代次数（默认1次）
-#-dontusemixedcaseclassnames            # 不使用大小写混合类名（兼容性）
-#-dontskipnonpubliclibraryclasses       # 不跳过非公共库类
-#-dontpreverify                         # Android不需要预校验
-#-verbose                               # 输出详细日志
-
+#-optimizationpasses 5                  # Número de pasadas de optimización (por defecto es 1)
+#-dontusemixedcaseclassnames            # Evita mezclar mayúsculas y minúsculas en nombres (evita conflictos en Windows)
+#-dontskipnonpubliclibraryclasses       # No omitir clases no públicas de las librerías
+#-dontpreverify                         # Android no necesita pre-verificación (usa formato DEX, no JVM estándar)
+#-verbose                               # Muestra un registro detallado de todo lo que hace ProGuard
 
 # ==============================
-# 4. Android 关键组件保留（防止崩溃）
+# 4. PROTECCIÓN DE COMPONENTES CLAVE DE ANDROID (Evita cierres forzosos)
+# Nota: El sistema Android busca estas clases por su nombre exacto desde el AndroidManifest.xml.
 # ==============================
 #-keep public class * extends android.app.Activity
 #-keep public class * extends android.app.Application
@@ -62,7 +75,8 @@
 #-keep public class * extends android.content.ContentProvider
 
 # ==============================
-# 5. 序列化相关保留
+# 5. PROTECCIÓN DE SERIALIZACIÓN (Guardar/enviar objetos Java)
+# Evita que se renombren los métodos internos que Java usa para reconstruir objetos serializados.
 # ==============================
 #-keepclassmembers class * implements java.io.Serializable {
 #    static final long serialVersionUID;
@@ -74,39 +88,43 @@
 #}
 
 # ==============================
-# 6. 反射相关保留（根据项目实际反射情况调整）
+# 6. PROTECCIÓN DE REFLEXIÓN Y PUENTES JAVASCRIPT
+# Si llamas a métodos Java por su nombre en texto (reflexión) o desde una web en un WebView,
+# debes protegerlos para que no cambien de nombre al compilar.
 # ==============================
 #-keepclassmembers class ** {
-#    @android.webkit.JavascriptInterface <methods>;  # WebView JS接口
-#    public *;                                      # 保留所有public方法（谨慎使用）
+#    @android.webkit.JavascriptInterface <methods>;  # Protege métodos llamados desde JavaScript en WebView
+#    public *;                                      # Protege TODOS los métodos públicos (usar con precaución, reduce la optimización)
 #}
 
 # ==============================
-# 7. 第三方库专用规则
+# 7. REGLAS ESPECÍFICAS PARA LIBRERÍAS EXTERNAS
 # ==============================
-# Gson
+# Gson (Conversión JSON <-> Objetos Java)
 #-keepattributes Signature
 #-keep class sun.misc.Unsafe { *; }
 #-keep class com.google.gson.stream.** { *; }
 
-# Retrofit
+# Retrofit (Peticiones HTTP / API REST)
 #-keep class retrofit2.** { *; }
 #-dontwarn retrofit2.**
 
-# OkHttp
+# OkHttp (Cliente de red)
 #-keep class okhttp3.** { *; }
 #-keep interface okhttp3.** { *; }
 #-dontwarn okhttp3.**
 
 # ==============================
-# 8. 调试辅助（发布时建议移除）
+# 8. AYUDA PARA DEPURACIÓN (Se recomienda comentar/quitar al publicar la versión final)
+# Permiten que, si la app falla, el registro de errores (Logcat) siga mostrando el nombre
+# del archivo .java y el número de línea exacto donde ocurrió el fallo.
 # ==============================
-#-renamesourcefileattribute SourceFile    # 混淆后保持源文件名（调试用）
-#-keepattributes SourceFile,LineNumberTable  # 保留行号信息（调试用）
+#-renamesourcefileattribute SourceFile       # Conserva el nombre del archivo fuente tras ofuscar
+#-keepattributes SourceFile,LineNumberTable  # Conserva la tabla de números de línea
 
 # ==============================
-# 9. 允许内联短方法
+# 9. OPTIMIZACIONES AVANZADAS DE MÉTODOS
+# Incrusta métodos cortos directamente donde se llaman (inlining) para ganar velocidad.
+# Puede dificultar la depuración paso a paso (usar solo en Release).
 # ==============================
-# 允许内联短方法（默认在-optimize.txt中启用）
-#在基础规则上增加优化配置，可能影响调试（建议仅 Release 使用）
 #-optimizations method/inlining/short,method/inlining/unique

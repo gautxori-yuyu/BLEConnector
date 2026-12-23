@@ -13,17 +13,26 @@ public class DeviceStore {
     private static final String KEY_DEVICES = "devices_json";
     private static final String KEY_SELECTED = "selected_id";
 
+    public static final String TYPE_SHELLY  = "shelly";
+    public static final String TYPE_GENERIC = "generic";
+
     public static class BleDeviceConfig {
         public String id;
         public String mac;
+        public String type;
         public String user;
         public String pass;
 
-        public BleDeviceConfig(String id, String mac, String user, String pass) {
+        public BleDeviceConfig(String id, String mac, String type, String user, String pass) {
             this.id = id;
             this.mac = mac;
+            this.type = (type == null || type.trim().isEmpty()) ? TYPE_SHELLY : type.trim().toLowerCase();
             this.user = (user == null || user.isEmpty()) ? "admin" : user;
             this.pass = (pass == null) ? "" : pass;
+        }
+
+        public boolean isShelly() {
+            return TYPE_SHELLY.equalsIgnoreCase(type);
         }
     }
 
@@ -53,43 +62,50 @@ public class DeviceStore {
         }
         persistList(context, list);
     }
-	/** JSON con todos los dispositivos. OJO: incluye las claves en texto claro. */
-	public static String exportarJson(Context context) throws Exception {
-		JSONObject raiz = new JSONObject();
-		raiz.put("formato", "BLEConnector-dispositivos");
-		raiz.put("version", 1);
-		JSONArray arr = new JSONArray();
-		for (BleDeviceConfig d : getAllDevices(context)) {
-			JSONObject obj = new JSONObject();
-			obj.put("id", d.id);
-			obj.put("mac", d.mac.toUpperCase());
-			obj.put("user", d.user);
-			obj.put("pass", d.pass);
-			arr.put(obj);
-		}
-		raiz.put("dispositivos", arr);
-		BleDeviceConfig sel = getSelected(context);
-		if (sel != null) raiz.put("seleccionado", sel.id);
-		return raiz.toString(2);
-	}
+
+    public static String exportarJson(Context context) throws Exception {
+        JSONObject raiz = new JSONObject();
+        raiz.put("formato", "BLEConnector-dispositivos");
+        raiz.put("version", 2);
+        JSONArray arr = new JSONArray();
+        for (BleDeviceConfig d : getAllDevices(context)) {
+            JSONObject obj = new JSONObject();
+            obj.put("id", d.id);
+            obj.put("mac", d.mac.toUpperCase());
+            obj.put("type", d.type);
+            obj.put("user", d.user);
+            obj.put("pass", d.pass);
+            arr.put(obj);
+        }
+        raiz.put("dispositivos", arr);
+        BleDeviceConfig sel = getSelected(context);
+        if (sel != null) raiz.put("seleccionado", sel.id);
+        return raiz.toString(2);
+    }
 
 	/** Anade o actualiza (por ID) los dispositivos del JSON. Devuelve cuantos ha procesado. */
-	public static int importarJson(Context context, String texto) throws Exception {
-		JSONObject raiz = new JSONObject(texto);
-		JSONArray arr = raiz.getJSONArray("dispositivos");
-		int n = 0;
-		for (int i = 0; i < arr.length(); i++) {
-			JSONObject obj = arr.getJSONObject(i);
-			String id = obj.optString("id").trim();
-			String mac = obj.optString("mac").trim();
-			if (id.length() == 0 || mac.length() == 0) continue;
-			saveDevice(context, new BleDeviceConfig(id, mac, obj.optString("user", "admin"), obj.optString("pass", "")));
-			n++;
-		}
-		String sel = raiz.optString("seleccionado", "");
-		if (sel.length() > 0 && getDeviceById(context, sel) != null) setSelectedId(context, sel);
-		return n;
-	}
+    public static int importarJson(Context context, String texto) throws Exception {
+        JSONObject raiz = new JSONObject(texto);
+        JSONArray arr = raiz.getJSONArray("dispositivos");
+        int n = 0;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject obj = arr.getJSONObject(i);
+            String id = obj.optString("id").trim();
+            String mac = obj.optString("mac").trim();
+            if (id.length() == 0 || mac.length() == 0) continue;
+            saveDevice(context, new BleDeviceConfig(
+                    id,
+                    mac,
+                    obj.optString("type", TYPE_SHELLY),
+                    obj.optString("user", "admin"),
+                    obj.optString("pass", "")
+            ));
+            n++;
+        }
+        String sel = raiz.optString("seleccionado", "");
+        if (sel.length() > 0 && getDeviceById(context, sel) != null) setSelectedId(context, sel);
+        return n;
+    }
 
     public static void setSelectedId(Context context, String id) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -108,9 +124,7 @@ public class DeviceStore {
     public static BleDeviceConfig getDeviceById(Context context, String id) {
         if (id == null) return null;
         for (BleDeviceConfig d : getAllDevices(context)) {
-            if (d.id.equalsIgnoreCase(id.trim())) {
-                return d;
-            }
+            if (d.id.equalsIgnoreCase(id.trim())) return d;
         }
         return null;
     }
@@ -118,9 +132,7 @@ public class DeviceStore {
     public static BleDeviceConfig getDeviceByMac(Context context, String mac) {
         if (mac == null) return null;
         for (BleDeviceConfig d : getAllDevices(context)) {
-            if (d.mac.equalsIgnoreCase(mac.trim())) {
-                return d;
-            }
+            if (d.mac.equalsIgnoreCase(mac.trim())) return d;
         }
         return null;
     }
@@ -134,14 +146,14 @@ public class DeviceStore {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject obj = arr.getJSONObject(i);
                 list.add(new BleDeviceConfig(
-							 obj.optString("id"),
-							 obj.optString("mac"),
-							 obj.optString("user", "admin"),
-							 obj.optString("pass", "")
-						 ));
+                        obj.optString("id"),
+                        obj.optString("mac"),
+                        obj.optString("type", TYPE_SHELLY),
+                        obj.optString("user", "admin"),
+                        obj.optString("pass", "")
+                ));
             }
-        } catch (Exception ignored) {
-        }
+        } catch (Exception ignored) {}
         return list;
     }
 
@@ -152,14 +164,13 @@ public class DeviceStore {
                 JSONObject obj = new JSONObject();
                 obj.put("id", d.id);
                 obj.put("mac", d.mac.toUpperCase());
+                obj.put("type", d.type);
                 obj.put("user", d.user);
                 obj.put("pass", d.pass);
                 arr.put(obj);
             }
-        } catch (Exception ignored) {
-        }
+        } catch (Exception ignored) {}
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().putString(KEY_DEVICES, arr.toString()).apply();
     }
 }
-
