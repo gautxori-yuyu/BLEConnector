@@ -52,17 +52,9 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
 
-<<<<<<< HEAD
 	private Spinner spnDispositivos;
 	private TextView txtDispositivoInfo, lblResultado, txtResultado, txtLog, txtPush;
 	private LinearLayout layoutControlBotones;
-=======
-	/** La notificacion abre esta pantalla ya en el historial push (uno solo, de todos los dispositivos). */
-	public static final String EXTRA_ABRIR_PUSH = "abrir_push";
-
-	private TextView txtDispositivo, txtDispositivoInfo, lblResultado, txtResultado, txtLog, txtPush;
-	private LinearLayout listaDispositivos;
->>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 	private View vistaPrincipal, vistaLog, vistaPush;
 	private ScrollView scrollLog, scrollPush, scrollResultado;
 
@@ -143,141 +135,7 @@ public class MainActivity extends Activity {
 			scrollPush = (ScrollView) vistaPush;
 			scrollResultado = (ScrollView) findViewById(R.id.scrollResultado);
 
-<<<<<<< HEAD
 			configurarEventos();
-=======
-			enlazar(R.id.btnOn, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					enviarComando("on");
-				}
-			});
-			enlazar(R.id.btnOff, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					enviarComando("off");
-				}
-			});
-			enlazar(R.id.btnToggle, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					enviarComando("toggle");
-				}
-			});
-			enlazar(R.id.btnPower, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					enviarComando("power");
-				}
-			});
-			enlazar(R.id.btnLogRemoto, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					solicitarLogRemoto();
-				}
-			});
-			enlazar(R.id.btnToggleService, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					alternarServicioMonitor();
-				}
-			});
-			enlazar(R.id.btnHistorialPush, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					mostrarPush(true);
-				}
-			});
-			enlazar(R.id.btnInfo, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					enviarComando("info");
-				}
-			});
-			enlazar(R.id.btnStatus, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					enviarComando("status");
-				}
-			});
-			enlazar(R.id.btnConfig, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					enviarComando("config");
-				}
-			});
-			enlazar(R.id.btnAjustes, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					mostrarMenuAjustes();
-				}
-			});
-			enlazar(R.id.btnCopiarResultado, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					copiarAlPortapapeles("resultado", txtResultado.getText().toString(), "Resultado copiado");
-				}
-			});
-			enlazar(R.id.btnAnadir, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					mostrarDialogoDispositivo(null);
-				}
-			});
-			enlazar(R.id.btnLimpiar, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					LogStore.limpiar();
-					BleApp.borrar(MainActivity.this);
-					refrescarLog(false);
-				}
-			});
-			enlazar(R.id.btnCopiar, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					copiarAlPortapapeles("log", txtLog.getText().toString(), "Log copiado");
-				}
-			});
-			enlazar(R.id.btnVolver, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					mostrarLog(false);
-				}
-			});
-			enlazar(R.id.btnLimpiarPush, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					PushStore.limpiar(MainActivity.this);
-					refrescarPush(false);
-					if (ShellyMonitorService.isRunning) {
-						Intent refresco = new Intent(MainActivity.this, ShellyMonitorService.class);
-						refresco.setAction(ShellyMonitorService.ACTION_REFRESCAR_NOTIF);
-						startService(refresco);
-					}
-				}
-			});
-			enlazar(R.id.btnCopiarPush, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					copiarAlPortapapeles("push", txtPush.getText().toString(), "Historial push copiado");
-				}
-			});
-			enlazar(R.id.btnVolverPush, new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					mostrarPush(false);
-				}
-			});
-
-			View.OnClickListener toggleResultado = new View.OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					alternarVisibilidadResultado(!resultadoVisible);
-				}
-			};
-			lblResultado.setOnClickListener(toggleResultado);
-			txtResultado.setOnClickListener(toggleResultado);
->>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 
 			String crash = BleApp.leer(this);
 			if (crash != null && crash.length() > 0) {
@@ -291,7 +149,6 @@ public class MainActivity extends Activity {
 			}
 
 			refrescarTodo();
-			abrirPushSiPide(getIntent());
 		} catch (Throwable e) {
 			BleApp.guardar(this, e);
 			mostrarError(e);
@@ -378,18 +235,6 @@ public class MainActivity extends Activity {
 			}
 			@Override public void onNothingSelected(AdapterView<?> parent) {}
 		});
-	}
-
-	@Override
-	protected void onNewIntent(Intent intent) {
-		super.onNewIntent(intent);
-		setIntent(intent);
-		abrirPushSiPide(intent);
-	}
-
-	private void abrirPushSiPide(Intent intent) {
-		if (intent != null && intent.getBooleanExtra(EXTRA_ABRIR_PUSH, false))
-			mostrarPush(true);
 	}
 
 	@Override

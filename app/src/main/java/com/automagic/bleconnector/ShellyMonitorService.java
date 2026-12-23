@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Locale;
 
 /**
-<<<<<<< HEAD
  * Servicio de escucha pasiva de anuncios BLE en segundo plano.
  * - Soporta tanto Shelly (firma 'XM') como dispositivos BLE genericos guardados en DeviceStore.
  * - Mantiene una UNICA notificacion inteligente (sin duplicar tarjeta de servicio + tarjeta de evento).
@@ -37,54 +36,12 @@ public class ShellyMonitorService extends Service {
 	private static final String CHANNEL_ALERTS = "ble_eventos";
 	private static final String PREFS_MONITOR  = "shelly_monitor";
 	private static final int ID_NOTIF_UNICA    = 1001;
-=======
- * Registro en el telefono de los anuncios-baliza del Shelly (modelo push de rev-11).
- *
- * El enchufe emite; esta clase no abre GATT ni descarga el KVS. Ese log solo
- * llega cuando el usuario pulsa "Log remoto" (pull explicito en MainActivity).
- * Por eso no hay espera de 45 s entre sincronizaciones: no hay sincronizacion
- * automatica que temporizar. El id de evento, uno por MAC, evita contar dos
- * veces el mismo anuncio si el Shelly lo repite para que un escaneo lento lo vea.
- *
- * Escaneo en LOW_POWER (pedido explicito; rev-11 uso BALANCED). El filtro de
- * fabricante Shelly 0x0BA9 es el de rev-10 y lo hace el controlador, asi el
- * telefono despierta menos. No se usa MATCH_MODE_STICKY: ese modo espera un
- * anuncio persistente y perderia el advertiseOnce corto del script.
- *
- * Solo se registran MAC guardadas en DeviceStore (rev-10), todas ellas, no
- * solo la seleccionada: un segundo enchufe de la red no debe perderse.
- * Las MAC ajenas se ignoran.
- *
- * La firma XM se busca en cualquier offset del manufacturer data (rev-11),
- * porque en revisiones anteriores quedaba detras de bytes de cabecera y el
- * anuncio no se reconocia. Hay un segundo intento sobre el anuncio crudo
- * (secuencia A9 0B 58 4D) por si el parser de Android no entrega el bloque.
- *
- * Una notificacion fija del servicio, con el ultimo aviso (no dice "monitor activo":
- * si se ve, el monitor esta en marcha). Al desplegarla, el ultimo aviso de cada
- * dispositivo, como mucho tres; con un solo dispositivo, sus tres ultimos.
- * El numero de evento no sale aqui: queda en el historial. Suena otra notificacion,
- * breve, solo cuando cambia el codigo de estado.
- */
-public class ShellyMonitorService extends Service {
-
-    private static final String CHANNEL_SERVICE = "ble_monitor_fg";
-    private static final String CHANNEL_ALERTS = "ble_eventos";
-    private static final String PREFS_MONITOR = "shelly_monitor";
-    /** Manufacturer ID de Shelly en anuncios BLE. */
-    private static final int SHELLY_MFG_ID = 0x0BA9;
-    /** Una sola notificacion de estado, se actualiza en el sitio. */
-    private static final int ID_NOTIF_ESTADO = 1001;
-    private static final int ID_NOTIF_SERVICIO = 1;
-    public static final String ACTION_REFRESCAR_NOTIF = "refrescar_notif";
->>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 
 	private BluetoothLeScanner scanner;
 	private boolean escaneando = false;
 	private long inicioMonitorMs = 0L;
 	public static boolean isRunning = false;
 
-<<<<<<< HEAD
 	@Override
 	public void onCreate() {
 		super.onCreate();
@@ -103,29 +60,6 @@ public class ShellyMonitorService extends Service {
 		}
 		return START_STICKY;
 	}
-=======
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        crearCanalesNotificacion();
-        startForeground(ID_NOTIF_SERVICIO, construirNotificacionServicio());
-        isRunning = true;
-        LogStore.anotar("Servicio monitor BLE iniciado (LOW_POWER, MAC guardadas, sin pull GATT).");
-        iniciarEscaneoBLE();
-    }
-
-    @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        if (ACTION_REFRESCAR_NOTIF.equals(intent != null ? intent.getAction() : null)) {
-            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(ID_NOTIF_SERVICIO, construirNotificacionServicio());
-        }
-        if (!escaneando) {
-            iniciarEscaneoBLE();
-        }
-        return START_STICKY;
-    }
->>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 
 	@Override
 	public void onDestroy() {
@@ -136,7 +70,6 @@ public class ShellyMonitorService extends Service {
 		super.onDestroy();
 	}
 
-<<<<<<< HEAD
 	private void iniciarEscaneoBLE() {
 		if (Build.VERSION.SDK_INT < 21) {
 			LogStore.anotar("Escaneo BLE requiere Android 5.0 o superior.");
@@ -168,52 +101,6 @@ public class ShellyMonitorService extends Service {
 					} catch (IllegalArgumentException ignored) {}
 				}
 			}
-=======
-    private Notification construirNotificacionServicio() {
-        return construirResumen(CHANNEL_SERVICE, true);
-    }
-
-    /** Titulo = dispositivo. Texto = [mes.dia hora:minuto] mensaje, sin numero de evento. */
-    private Notification construirResumen(String canal, boolean fija) {
-        List<PushStore.Aviso> avisos = PushStore.paraNotificacion(this);
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-                ? new Notification.Builder(this, canal)
-                : new Notification.Builder(this);
-        b.setSmallIcon(R.drawable.ic_launcher)
-                .setContentIntent(pendienteHistorial(0))
-                .setOngoing(fija)
-                .setAutoCancel(false)
-                .setShowWhen(false);
-        if (fija) b.setPriority(Notification.PRIORITY_MIN);
-        if (!fija) b.setCategory(Notification.CATEGORY_EVENT);
-        if (avisos.isEmpty()) {
-            b.setContentTitle("BLEConnector");
-            return b.build();
-        }
-        PushStore.Aviso ultimo = avisos.get(0);
-        b.setContentTitle(ultimo.dispositivo + ":");
-        b.setContentText("[" + ultimo.cuando + "] " + ultimo.texto);
-        Notification.InboxStyle estilo = new Notification.InboxStyle();
-        estilo.setBigContentTitle(ultimo.dispositivo + ":");
-        for (int i = 0; i < avisos.size(); i++) {
-            PushStore.Aviso a = avisos.get(i);
-            estilo.addLine(a.dispositivo + ": [" + a.cuando + "] " + a.texto);
-        }
-        b.setStyle(estilo);
-        return b.build();
-    }
-
-    private PendingIntent pendienteHistorial(int request) {
-        Intent abrirApp = new Intent(this, MainActivity.class);
-        abrirApp.putExtra(MainActivity.EXTRA_ABRIR_PUSH, true);
-        abrirApp.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        return PendingIntent.getActivity(this, request, abrirApp, flags);
-    }
->>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 
 			if (filters.isEmpty()) {
 				scanner.startScan(null, sb.build(), scanCallback);
@@ -296,7 +183,6 @@ public class ShellyMonitorService extends Service {
 				? new Notification.Builder(this, CHANNEL_SILENT)
 				: new Notification.Builder(this);
 
-<<<<<<< HEAD
 		return b.setContentTitle("Monitor BLE en espera")
 				.setContentText("Escuchando dispositivos sin actividad reciente")
 				.setSmallIcon(R.drawable.ic_launcher)
@@ -306,11 +192,6 @@ public class ShellyMonitorService extends Service {
 				.setContentIntent(crearPendingIntentApp())
 				.build();
 	}
-=======
-        boolean cambioReal = PushStore.registrarPush(this, idEvento, estado, linea);
-        PushStore.anotarAviso(this, nombreDev, resumen);
-        actualizarNotificaciones(cambioReal);
->>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 
 	private void actualizarNotificacionEstado(String nombreDev, BleAdvParser.EventoPush ev, boolean sonar) {
 		String canal = sonar ? CHANNEL_ALERTS : CHANNEL_SILENT;
@@ -318,50 +199,11 @@ public class ShellyMonitorService extends Service {
 				? new Notification.Builder(this, canal)
 				: new Notification.Builder(this);
 
-<<<<<<< HEAD
 		List<PushStore.RegistroFuncionamiento> activos = PushStore.obtenerUltimosPorCadaDispositivo(this);
 		String tiempoMonitor = PushStore.formatearDuracion(System.currentTimeMillis() - inicioMonitorMs);
 		String tituloContraido;
 		String subtextoContraido;
 		StringBuilder detalle = new StringBuilder();
-=======
-    private void actualizarNotificaciones(boolean sonar) {
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (nm == null) return;
-        nm.notify(ID_NOTIF_SERVICIO, construirNotificacionServicio());
-        if (!sonar) return;
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-                ? new Notification.Builder(this, CHANNEL_ALERTS)
-                : new Notification.Builder(this);
-        List<PushStore.Aviso> avisos = PushStore.paraNotificacion(this);
-        if (avisos.isEmpty()) return;
-        PushStore.Aviso ultimo = avisos.get(0);
-        b.setSmallIcon(R.drawable.ic_launcher)
-                .setContentIntent(pendienteHistorial(ID_NOTIF_ESTADO))
-                .setContentTitle(ultimo.dispositivo + ":")
-                .setContentText("[" + ultimo.cuando + "] " + ultimo.texto)
-                .setWhen(System.currentTimeMillis())
-                .setShowWhen(true)
-                .setCategory(Notification.CATEGORY_EVENT)
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(false)
-                .setPriority(Notification.PRIORITY_HIGH);
-        if (Build.VERSION.SDK_INT < 26) {
-            b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
-        }
-        if (Build.VERSION.SDK_INT >= 26) {
-            b.setTimeoutAfter(12000);
-        }
-        Notification.InboxStyle estilo = new Notification.InboxStyle();
-        for (int i = 0; i < avisos.size(); i++) {
-            PushStore.Aviso a = avisos.get(i);
-            estilo.addLine(a.dispositivo + ": [" + a.cuando + "] " + a.texto);
-        }
-        b.setStyle(estilo);
-        nm.cancel(ID_NOTIF_ESTADO);
-        nm.notify(ID_NOTIF_ESTADO, b.build());
-    }
->>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 
 		if (activos.size() <= 1) {
 			// Caso 1: Un unico dispositivo activo (protagonista directo)

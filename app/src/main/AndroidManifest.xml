@@ -47,7 +47,6 @@
 	<activity
 	    android:name=".MainActivity"
             android:label="BLEConnector"
-<<<<<<< HEAD
 	    android:exported="true"
 	    android:launchMode="singleTop">
 	    <intent-filter>
@@ -55,15 +54,6 @@
 	        <category android:name="android.intent.category.LAUNCHER" />
 	    </intent-filter>
 	</activity>
-=======
-            android:launchMode="singleTop"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
->>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 
         <receiver
             android:name=".BleReceiver"
