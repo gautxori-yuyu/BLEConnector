@@ -1,1 +1,2 @@
+// Lista qué módulos forman parte del proyecto (:app).
 include 'app'

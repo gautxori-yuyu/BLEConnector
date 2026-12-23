@@ -1,4 +1,6 @@
 # Add project specific ProGuard rules here.
+#   Reglas de protección para que el optimizador no borre clases o métodos
+#   si algún día activas minifyEnabled true.
 # By default, the flags in this file are appended to flags specified
 # in C:\tools\adt-bundle-windows-x86_64-20131030\sdk/tools/proguard/proguard-android.txt
 # You can edit the include path and order by changing the proguardFiles

@@ -1,5 +1,14 @@
+// ============================================================================
+// 1. TIPO DE MÓDULO
+// Indica que este módulo genera una aplicación instalable (.apk) y no una librería.
+// ============================================================================
 apply plugin: "com.android.application"
 
+// ============================================================================
+// 2. SISTEMA DE AUTO-INCREMENTO DE VERSIÓN (REVISIONES)
+// Lee el archivo 'version.properties' en esta misma carpeta (app/), suma 1 al
+// número guardado y lo vuelve a escribir antes de compilar.
+// ============================================================================
 def versionPropsFile = file('version.properties')
 def versionBuild = 1
 
@@ -11,87 +20,118 @@ if (versionPropsFile.canRead()) {
     versionProps.store(versionPropsFile.newWriter(), null)
 }
 
+// ============================================================================
+// 3. CONFIGURACIÓN PRINCIPAL DE ANDROID
+// ============================================================================
 android {
-	buildToolsVersion "34.0.0"
-	compileSdkVersion 34
-	
-	namespace "com.automagic.bleconnector"
-	defaultConfig {
-		applicationId "com.automagic.bleconnector"
-		minSdkVersion 21
-		targetSdkVersion 34
+    // Versión de las herramientas de empaquetado de Android (aapt2, dx/d8, zipalign)
+    buildToolsVersion "34.0.0"
+    
+    // Versión del SDK de Android contra la que se compila tu código Java.
+    // Permite usar las APIs más modernas (Android 14 = API 34).
+    compileSdkVersion 34
+
+    // Espacio de nombres interno para generar la clase R (recursos) y BuildConfig
+    namespace "com.automagic.bleconnector"
+
+    // Configuración base de tu aplicación
+    defaultConfig {
+        // Identificador único de tu app en el teléfono y en Google Play
+        applicationId "com.automagic.bleconnector"
+        
+        // Versión mínima de Android requerida para instalar la app (API 21 = Android 5.0)
+        minSdkVersion 21
+        
+        // Versión de Android para la que la app ha sido diseñada y probada (API 34 = Android 14).
+        // Influye en cómo el sistema gestiona los permisos (por ejemplo, permisos de Bluetooth/BLE).
+        targetSdkVersion 34
+        
+        // Número interno de versión (entero). Android exige que suba en cada actualización
+        // para permitir instalar el nuevo APK encima del anterior sin perder datos.
         versionCode versionBuild
+        
+        // Texto visible de la versión que verá el usuario en los ajustes de la app.
         versionName "1.0.${versionBuild}"
-	}
-	
-	// ecj模式(设置 -> 实验室 -> ecj)设置Java语法版本
-	compileOptions {
-		// AIDE+最高支持23，gradle 8.5仅到17
-		sourceCompatibility JavaVersion.VERSION_17
-		targetCompatibility JavaVersion.VERSION_17
-	}
-	
-	// 签名文件配置
-	signingConfigs{
-		// release自行配置
-		release{
-			keyAlias "AIDE+"
-			keyPassword "123789456"
-			storePassword "123789456"
-			storeFile file("app-release.jks")
-		}
-		debug{
-			keyAlias "androiddebug"
-			keyPassword "123789456"
-			storePassword "123789456"
-			storeFile file("app-debug.jks")
-		}
-	}
-	
-	buildTypes {
-		// 仅支持配置release(但不分是否是 release)
-		// 仅当值为true时启用
-		release {
-			// 资源混淆
-			shrinkResources false
-			// 代码混淆[增量构建失效]
-			minifyEnabled false
-			// 代码混淆配置文件 基础混淆规则(默认启用)
-			proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-			
-			//在基础规则上增加优化配置
-			//proguardFiles getDefaultProguardFile('proguard-android-optimize.txt), 'proguard-rules.pro'
-			//通用混淆规则
-			//proguardFiles getDefaultProguardFile('proguard-common.txt'), 'proguard-rules.pro'
-		}
-	}
-	
-	// viewBinding配置
-	buildFeatures{
-		// true则启用 viewBinding
-		viewBinding false
-		// 使用Androidx，暂时先这样
-		// 默认为true，gradle 8.5不支持此写法
-		// 请更改gradle.properties文件 android.useAndroidX
-		// useAndroidx true
-	}
+    }
+
+    // ========================================================================
+    // 4. VERSIÓN DEL LENGUAJE JAVA
+    // Define qué características de sintaxis de Java puedes escribir en tu código
+    // (lambdas, switch expressions, records, etc.).
+    // Nota: En AIDE+, activa el compilador ECJ (Ajustes -> Laboratorio -> ecj)
+    // para aprovechar Java 17 sin errores.
+    // ========================================================================
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // ========================================================================
+    // 5. FIRMA DIGITAL DEL APK (CERTIFICADOS)
+    // Android exige que todo APK esté firmado digitalmente para poder instalarse.
+    // ========================================================================
+    signingConfigs {
+        // Firma usada cuando generas un APK final o de distribución (Release)
+        release {
+            keyAlias "AIDE+"
+            keyPassword "123789456"
+            storePassword "123789456"
+            storeFile file("app-release.jks")
+        }
+        // Firma usada para pruebas rápidas durante el desarrollo (Debug)
+        debug {
+            keyAlias "androiddebug"
+            keyPassword "123789456"
+            storePassword "123789456"
+            storeFile file("app-debug.jks")
+        }
+    }
+
+    // ========================================================================
+    // 6. TIPOS DE COMPILACIÓN Y OPTIMIZACIÓN (PROGUARD / R8)
+    // Nota: AIDE+ lee este bloque incluso en compilaciones de prueba.
+    // ========================================================================
+    buildTypes {
+        release {
+            // Si es true, elimina imágenes/XML que no se usen en el código (requiere minifyEnabled true)
+            shrinkResources false
+            
+            // Si es true, ofusca los nombres de tus clases/métodos y borra código muerto.
+            // Mantener en false mientras desarrollas para compilar mucho más rápido.
+            minifyEnabled false
+            
+            // Archivos con reglas para evitar que el ofuscador rompa clases necesarias (ej. Bluetooth/Reflexión)
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    // ========================================================================
+    // 7. CARACTERÍSTICAS DE COMPILACIÓN
+    // ========================================================================
+    buildFeatures {
+        // Si lo pones en true, genera clases automáticas para acceder a los controles
+        // de tus layouts XML sin tener que escribir findViewById().
+        viewBinding false
+    }
 }
 
+// ============================================================================
+// 8. LIBRERÍAS Y DEPENDENCIAS EXTERNAS
+// Aquí se declaran los paquetes de código que tu app necesita para funcionar.
+// ============================================================================
 dependencies {
-	implementation fileTree(dir: 'libs', include: ['*.jar'])
-	//崩溃日志必要 ※非常重要 
-	//如果使用取消下面注释
-	//implementation 'com.android.support:support-core-utils:28.0.0'
+    // 1. Librerías locales en formato .jar colocadas dentro de la carpeta 'app/libs/'
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
 
-	
-	// 如果出现kotlin库的类冲突，取消下一行注释
-	// api "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.0.0"
-	
-	// 用于放置打包jar根目录classes{N}.dex文件
-	// 也支持资源文件
-	// 注意 gradle不支持打包classes{N}.dex
-	runtimeOnly fileTree(dir: 'runtime', include: ['*.jar'])
-	// 仅编译 与 gradle一致
-	compileOnly fileTree(dir: 'provider', include: ['.jar'])
-	
+    // 2. Librerías descargadas de internet (Maven / Google).
+    // Ejemplo: si necesitas componentes modernos de interfaz o compatibilidad:
+    // implementation 'androidx.appcompat:appcompat:1.7.0'
+
+    // 3. Exclusivo de AIDE+: archivos .jar pre-compilados en formato Android (.dex)
+    // colocados en 'app/runtime/'. Se empaquetan directamente en el APK.
+    runtimeOnly fileTree(dir: 'runtime', include: ['*.jar'])
+
+    // 4. Librerías solo visibles al compilar (no se incluyen en el APK final porque
+    // el sistema Android ya las trae integradas). Colocadas en 'app/provider/'.
+    compileOnly fileTree(dir: 'provider', include: ['*.jar'])
 }
