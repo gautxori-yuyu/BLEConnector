@@ -22,9 +22,21 @@ import java.util.Map;
  */
 public final class PushStore {
 
+<<<<<<< HEAD
     private static final String PREFS = "BlePushStructuredStore";
     private static final String KEY_REGISTROS = "registros_json";
     private static final int MAX_REGISTROS = 500;
+=======
+    private static final String PREFS = "ShellyPushHistory";
+    private static final String KEY_HISTORIAL = "historial";
+    private static final String KEY_ULTIMO_CODIGO = "ultimo_codigo";
+    private static final String KEY_ULTIMO_TEXTO = "ultimo_texto";
+    private static final String KEY_INICIO_TRAMO = "inicio_tramo";
+    private static final String KEY_FIN_TRAMO = "fin_tramo";
+    private static final String KEY_CONTEO_TRAMO = "conteo_tramo";
+    /** Avisos recientes para la notificacion. El mas nuevo va el primero. No lleva el numero de evento. */
+    private static final String KEY_RECIENTES = "recientes";
+>>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
 
     private PushStore() {}
 
@@ -148,6 +160,7 @@ public final class PushStore {
         return true;
     }
 
+<<<<<<< HEAD
     public static synchronized RegistroFuncionamiento obtenerUltimoDeDispositivo(String deviceId) {
         if (deviceId == null) return null;
         for (int i = listaCache.size() - 1; i >= 0; i--) {
@@ -155,6 +168,83 @@ public final class PushStore {
             if (deviceId.equalsIgnoreCase(r.deviceId)) {
                 return r;
             }
+=======
+    /** Un aviso ya traducido a texto humano, para la notificacion (sin numero de evento). */
+    public static final class Aviso {
+        public final String dispositivo;
+        public final String cuando;
+        public final String texto;
+
+        Aviso(String dispositivo, String cuando, String texto) {
+            this.dispositivo = dispositivo;
+            this.cuando = cuando;
+            this.texto = texto;
+        }
+    }
+
+    public static synchronized void anotarAviso(Context ctx, String dispositivo, String texto) {
+        if (dispositivo == null || dispositivo.length() == 0) dispositivo = "BLE";
+        if (texto == null) texto = "";
+        String cuando = new SimpleDateFormat("MM.dd HH:mm", Locale.getDefault()).format(new Date());
+        String linea = dispositivo.replace('\n', ' ') + "\u0001" + cuando + "\u0001" + texto.replace('\n', ' ');
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String prev = sp.getString(KEY_RECIENTES, "");
+        String nuevo = prev.length() == 0 ? linea : (linea + "\n" + prev);
+        int cortes = 0;
+        int hasta = nuevo.length();
+        for (int i = 0; i < nuevo.length(); i++) {
+            if (nuevo.charAt(i) == '\n' && ++cortes == 12) {
+                hasta = i;
+                break;
+            }
+        }
+        if (hasta < nuevo.length()) nuevo = nuevo.substring(0, hasta);
+        sp.edit().putString(KEY_RECIENTES, nuevo).apply();
+    }
+
+    /**
+     * Lineas de la notificacion: el ultimo aviso de cada dispositivo, como mucho tres.
+     * Si solo hay un dispositivo, los tres ultimos avisos de ese.
+     */
+    public static synchronized List<Aviso> paraNotificacion(Context ctx) {
+        List<Aviso> todos = leerRecientes(ctx);
+        List<Aviso> salida = new ArrayList<Aviso>();
+        if (todos.isEmpty()) return salida;
+        Map<String, Aviso> ultimo = new LinkedHashMap<String, Aviso>();
+        for (int i = 0; i < todos.size(); i++) {
+            Aviso a = todos.get(i);
+            if (!ultimo.containsKey(a.dispositivo) && ultimo.size() < 3) {
+                ultimo.put(a.dispositivo, a);
+            }
+        }
+        if (ultimo.size() <= 1) {
+            int n = Math.min(3, todos.size());
+            for (int i = 0; i < n; i++) salida.add(todos.get(i));
+            return salida;
+        }
+        salida.addAll(ultimo.values());
+        return salida;
+    }
+
+    private static List<Aviso> leerRecientes(Context ctx) {
+        List<Aviso> out = new ArrayList<Aviso>();
+        String raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RECIENTES, "");
+        if (raw.length() == 0) return out;
+        String[] lineas = raw.split("\n");
+        for (int i = 0; i < lineas.length; i++) {
+            String[] p = lineas[i].split("\u0001", 3);
+            if (p.length == 3) out.add(new Aviso(p[0], p[1], p[2]));
+        }
+        return out;
+    }
+
+    public static synchronized String obtenerTextoCompleto(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String hist = sp.getString(KEY_HISTORIAL, "");
+        int ultimoCodigo = sp.getInt(KEY_ULTIMO_CODIGO, -999);
+        if (ultimoCodigo == -999) {
+            return "Sin eventos Push BLE registrados todavia.";
+>>>>>>> 8b3ece2fc7295cc86c58f1e40b3aa69e713f5210
         }
         return null;
     }
