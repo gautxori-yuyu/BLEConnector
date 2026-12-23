@@ -48,10 +48,12 @@ android {
         
         // Número interno de versión (entero). Android exige que suba en cada actualización
         // para permitir instalar el nuevo APK encima del anterior sin perder datos.
-        versionCode versionBuild
+        // versionCode versionBuild
+        versionCode 1
         
         // Texto visible de la versión que verá el usuario en los ajustes de la app.
-        versionName "1.0.${versionBuild}"
+        // versionName "1.0.${versionBuild}"
+        // versionName "1.0.1"
     }
 
     // ========================================================================

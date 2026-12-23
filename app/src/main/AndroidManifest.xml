@@ -20,11 +20,23 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- ====================================================================
+         2. DECLARACIÓN DE LA APLICACIÓN Y SUS COMPONENTES
+         ==================================================================== -->
     <application
         android:name=".BleApp"
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
         android:label="BLEConnector">
+
+        <!-- PANTALLA PRINCIPAL (Activity)
+             Toda pantalla debe declararse aquí. El 'intent-filter' MAIN/LAUNCHER
+             indica que esta es la pantalla que se abre al pulsar el icono. -->
+        <!-- Si creas segundas pantallas o servicios en segundo plano para BLE,
+             deben registrarse aquí dentro de <application>:
+        <activity android:name=".DeviceControlActivity" android:exported="false" />
+        <service android:name=".BluetoothLeService" android:exported="false" />
+        -->
 
         <service
             android:name=".ShellyMonitorService"
