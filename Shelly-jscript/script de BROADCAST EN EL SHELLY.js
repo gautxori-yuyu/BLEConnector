@@ -66,33 +66,71 @@ function formatearHora(totalMinutos) {
   return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
 }
 
+// =========================================================================
+// EMISIÓN DE BALIZA BLE CON UN ÚNICO TEMPORIZADOR ENCADENADO
+// =========================================================================
+// El firmware de Shelly solo permite un máximo de 5 temporizadores activos
+// a la vez. Para no agotar ese límite, usamos una única variable global
+// (advTimer) que se reprograma a sí misma hasta completar las repeticiones.
+
 // Códigos de estado:
 // 0=INACTIVO, 1=CARGANDO_XIAOMI, 2=ESPERA_CORTE, 3=CORTE_ACTIVO, 4=DISPOSITIVO_PULSOS, 5=ENCHUFE_APAGADO
-// El telefono escanea en LOW_POWER (ventana corta, cada varios segundos).
-// Un solo advertiseOnce puede caer fuera de esa ventana y el aviso se pierde.
-// Se repite el MISMO id de evento durante unos segundos: el movil deduplica por id
-// y el Shelly no se queda anunciando de continuo. Solo gasta radio al cambiar el estado.
+// Un solo advertiseOnce. Repetirlo con varios Timer.set revienta el limite del firmware
+// ("Too many running timers") y el script se aborta al arrancar.
+
+let advTimer = null;
+
 function emitirBroadcastBLE(idEvento, codigoEstado) {
   if (typeof BLE === "undefined" || typeof BLE.AdvBuilder === "undefined") {
     return;
   }
+
+  // Si había una ráfaga anterior todavía emitiéndose, la cancelamos para
+  // dar prioridad inmediata al nuevo evento sin sumar temporizadores.
+  if (advTimer !== null) {
+    Timer.clear(advTimer);
+    advTimer = null;
+  }
+
+  // Empaquetamos los datos: Firma 'XM' (0x58, 0x4D) + ID (2 bytes) + Estado (1 byte)
   let b1 = (idEvento >> 8) & 0xFF;
   let b2 = idEvento & 0xFF;
   let est = (codigoEstado || 0) & 0xFF;
-
   let customData = String.fromCharCode(0x58, 0x4D, b1, b2, est);
 
-  function disparar() {
+  // Configuración de la ráfaga:
+  // Android en modo LOW_POWER escanea ~0.5s cada 5 segundos.
+  // Emitiendo 5 pulsos separados por 1.2 segundos cubrimos 6 segundos enteros,
+  // asegurando que el teléfono capture el anuncio en su ventana de escucha.
+  let repeticionesRestantes = 5;
+
+  function lanzarPulso() {
     BLE.AdvBuilder.reset();
     if (BLE.AdvBuilder.addShellyManufacturerData(customData)) {
       BLE.advertiseOnce(BLE.AdvBuilder.build());
     }
+    
+    repeticionesRestantes--;
+    if (repeticionesRestantes > 0) {
+      // Reutilizamos la misma variable de timer para el siguiente pulso
+      advTimer = Timer.set(1200, false, lanzarPulso);
+    } else {
+      advTimer = null;
+    }
   }
-  disparar();
-  Timer.set(1200, false, disparar);
-  Timer.set(2400, false, disparar);
-  Timer.set(3600, false, disparar);
-  Timer.set(4800, false, disparar);
+
+  // Primer pulso inmediato (0 ms) y arranque de la cadena
+  lanzarPulso();
+}
+
+function codigoDesdeModo() {
+  // El telefono pinta el codigo del anuncio. Un aviso sin codigo (reloj, texto)
+  // no debe forzar 0: eso sustituia "manta activa" por "enchufe en espera".
+  if (modoActual === "XIAOMI") return 1;
+  if (modoActual === "ESPERA_CORTE") return 2;
+  if (modoActual === "PULSOS") return 4;
+  if (modoActual === "APAGADO") return 5;
+  return 0;
 }
 
 function registrar(texto, codigoEstado) {
@@ -101,18 +139,33 @@ function registrar(texto, codigoEstado) {
   let linea = "[" + etiquetaHora + "] " + texto;
   print(linea);
 
-  let nuevoId = (vcContador.getValue() || 0) + 1;
-  if (nuevoId > 65000) nuevoId = 1;
+  // Leemos el contador persistente del componente virtual.
+  let actualId = vcContador.getValue();
+  let nuevoId;
+
+  if (!actualId || actualId <= 0) {
+    // Protección anti-reinicio: si tras un corte de luz el componente vuelve a 0,
+    // arrancamos en un número aleatorio (entre 1000 y 51000) para evitar que el
+    // teléfono ignore el evento por coincidir con el último ID que tenía guardado.
+    nuevoId = Math.floor(Math.random() * 50000) + 1000;
+  } else {
+    nuevoId = actualId + 1;
+    if (nuevoId > 65000) nuevoId = 1;
+  }
   
   vcContador.setValue(nuevoId);
   vcEvento.setValue(linea.slice(0, 250));
-  if (codigoEstado !== undefined) {
+
+  let codigo = (codigoEstado === undefined || codigoEstado === null) ? codigoDesdeModo() : codigoEstado;
+  if (codigoEstado !== undefined && codigoEstado !== null) {
     let nombresEstado = ["INACTIVO", "CARGANDO", "ESPERA_CORTE", "CORTE_ACTIVO", "MANTA_PULSOS", "APAGADO"];
     vcEstado.setValue(nombresEstado[codigoEstado] || "INFO");
   }
 
-  emitirBroadcastBLE(nuevoId, codigoEstado || 0);
+  // Lanzamos la ráfaga BLE con el nuevo ID y código de estado
+  emitirBroadcastBLE(nuevoId, codigo);
 
+  // Guardamos también en la memoria KVS (máximo 240 caracteres) para lectura manual
   Shelly.call("KVS.Get", { key: "log_xiaomi" }, function(res, err_code) {
     let actual = (err_code === 0 && res && res.value) ? res.value : "";
     let nuevo = actual ? (actual + "\n" + linea) : linea;

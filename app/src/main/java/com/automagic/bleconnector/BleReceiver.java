@@ -55,6 +55,8 @@ public class BleReceiver extends BroadcastReceiver
 	public static final String ACTION_RESULT = "com.automagic.bleconnector.RESULT";
 	public static final String ACTION_SYNC_AND_FETCH = "com.automagic.bleconnector.SYNC_AND_FETCH_LOG";
 	private static final String ACTION_LOG = "com.automagic.bleconnector.LOG";
+	public static final String ACTION_START_MONITOR = "com.automagic.bleconnector.START_MONITOR";
+	public static final String ACTION_STOP_MONITOR = "com.automagic.bleconnector.STOP_MONITOR";
 	private static final int MAX_COLA = 20;
 	private static final long TIEMPO_MAX_ORDEN_MS = 15000;
 
@@ -110,8 +112,10 @@ public class BleReceiver extends BroadcastReceiver
 		long			inicio;
 		Context 		ctx;
 		String			mode;
-		}
 
+		// Referencia al temporizador de reintento activo para poder cancelarlo si se cierra la sesion
+		Runnable		tareaReintento;
+		}
 
 	static Handler main()
 		{
@@ -128,13 +132,63 @@ public class BleReceiver extends BroadcastReceiver
 		if (intent == null)
 			return;
 
-		if (ACTION_SYNC_AND_FETCH.equals(intent.getAction()))
+		String accion = intent.getAction();
+
+		if (ACTION_SYNC_AND_FETCH.equals(accion))
 			{
 			sincronizarYLeerLog(context, intent.getStringExtra("mac"));
+			}
+		else if (ACTION_START_MONITOR.equals(accion))
+			{
+			// Arranca el servicio monitor en segundo plano de forma segura
+			controlarServicioMonitor(context, true);
+			}
+		else if (ACTION_STOP_MONITOR.equals(accion))
+			{
+			// Detiene el servicio monitor para ahorrar bateria cuando sales de casa
+			controlarServicioMonitor(context, false);
 			}
 		else 
 			{
 			ejecutarOrden(context, intent);
+			}
+		}
+
+	/**
+	 * Arranca o detiene ShellyMonitorService adaptandose a la version de Android.
+	 * Captura excepciones por si el sistema bloquea el arranque en modo ahorro (Doze).
+	 */
+	public static void controlarServicioMonitor(Context context, boolean iniciar)
+		{
+		if (context == null) return;
+		Intent srv = new Intent(context, ShellyMonitorService.class);
+		try
+			{
+			if (iniciar)
+				{
+				if (Build.VERSION.SDK_INT >= 26)
+					{
+					// En Android 8.0+ es obligatorio usar startForegroundService desde 2o plano
+					context.startForegroundService(srv);
+					}
+				else
+					{
+					// En Android 4.3 a 7.1 se usa el arranque clasico sin restricciones
+					context.startService(srv);
+					}
+				trazar(context, "Monitor BLE iniciado por orden externa.", false);
+				}
+			else
+				{
+				context.stopService(srv);
+				trazar(context, "Monitor BLE detenido por orden externa.", false);
+				}
+			}
+		catch (Throwable t)
+			{
+			// En Android 12+, si el telefono lleva horas en reposo profundo, el sistema
+			// puede impedir arrancar un servicio en primer plano desde segundo plano.
+			trazar(context, "No se pudo cambiar estado del monitor: " + t.getMessage(), true);
 			}
 		}
 
@@ -431,7 +485,7 @@ public class BleReceiver extends BroadcastReceiver
 		}
 
 	/** Transporte GATT (callback, MTU, trozos): ShellyGattSession.
-	    Firma del RPC: ShellyRpcAuth. */
+		Firma del RPC: ShellyRpcAuth. */
 
 	/** La orden actual ha fallado (la conexion sigue, se pasa a la siguiente de la cola). */
 	static void fin(Sesion s, String mensaje)
@@ -587,42 +641,41 @@ public class BleReceiver extends BroadcastReceiver
 
 	private static void cerrarGatt()
 		{
+		if (sesion == null) return;
 		synchronized(LOCK)
 			{
-			if (sesion != null && (sesion.actual != null || !sesion.cola.isEmpty()))
+			// Cancelamos cualquier reintento programado en el hilo principal
+			// para evitar que se ejecute sobre una sesion ya cerrada.
+			if (sesion.tareaReintento != null)
+				{
+				main().removeCallbacks(sesion.tareaReintento);
+				sesion.tareaReintento = null;
+				}
+
+			if (sesion.actual != null || !sesion.cola.isEmpty())
 				{
 				fallarTodo(sesion, "Orden cancelada: se reinicia la conexion");
 				}
 
-			if (sesion == null || sesion.gatt == null)
-				{
-				sesion				= null;
-				return;
+			if (sesion.gatt == null) return;
+			BluetoothGatt g 	= sesion.gatt;
+			try {
+				g.disconnect();
 				}
 
-			BluetoothGatt g 	= sesion.gatt;
+			catch (Throwable ignored) {
+				}
+			try {
+				g.close();
+				}
+
+			catch (Throwable ignored) {
+				}
 			sesion.gatt 		= null;
 			sesion.conectada	= false;
 			sesion.ocupada		= false;
 			sesion				= null;
 
-			try 
-				{
-				g.disconnect();
-				}
-
-			catch (Throwable ignored)
-				{
-				}
-
-			try 
-				{
-				g.close();
-				}
-
-			catch (Throwable ignored)
-				{
-				}
 			}
 		}
 

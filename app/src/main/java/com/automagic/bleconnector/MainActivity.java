@@ -291,28 +291,27 @@ public class MainActivity extends Activity {
 		findViewById(id).setOnClickListener(l);
 	}
 
+	/**
+	 * Enciende o apaga el servicio en segundo plano usando el metodo seguro de BleReceiver.
+	 */
 	private void alternarServicioMonitor() {
-		Intent serviceIntent = new Intent(this, ShellyMonitorService.class);
 		if (ShellyMonitorService.isRunning) {
-			stopService(serviceIntent);
+			BleReceiver.controlarServicioMonitor(this, false);
 		} else {
 			if (!permisosConcedidos()) {
 				pedirPermisos();
 				Toast.makeText(this, "Concede los permisos y vuelve a activar el monitor", Toast.LENGTH_LONG).show();
 				return;
 			}
-			if (Build.VERSION.SDK_INT >= 26) {
-				startForegroundService(serviceIntent);
-			} else {
-				startService(serviceIntent);
-			}
+			BleReceiver.controlarServicioMonitor(this, true);
 		}
+		// Actualizamos el texto del boton tras 350ms para dar tiempo a que el servicio arranque/pare
 		findViewById(R.id.btnToggleService).postDelayed(new Runnable() {
 			@Override
 			public void run() {
 				actualizarTextoBotonServicio();
 			}
-		}, 300);
+		}, 350);
 	}
 
 	private void actualizarTextoBotonServicio() {
@@ -610,6 +609,10 @@ public class MainActivity extends Activity {
 		return d;
 	}
 
+	/** 
+	 * Envia una orden al Shelly seleccionado y muestra feedback visual inmediato
+	 * para que el usuario sepa que la conexion BLE esta en marcha.
+	 */
 	/** pares = clave1, valor1, clave2, valor2... */
 	private void enviarComando(String cmd, String... pares) {
 		try {
@@ -629,6 +632,10 @@ public class MainActivity extends Activity {
 				return;
 			}
 			
+			// Feedback visual inmediato antes de abrir la conexion GATT (que tarda ~2 segundos)
+			LogStore.setResultado("Conectando por BLE con " + d.id + " (" + cmd + ")...");
+			refrescarResultado();
+
 			Intent intent = new Intent(this, BleReceiver.class);
 			intent.setAction(BleReceiver.ACTION_SEND);
 			intent.putExtra("id", d.id);
@@ -643,24 +650,57 @@ public class MainActivity extends Activity {
 		}
 	}
 
+	/**
+	 * Comprueba si tenemos los permisos necesarios segun la version de Android del telefono.
+	 * En versiones antiguas (Android 4.3 a 5.1) los permisos se conceden al instalar la app.
+	 */
 	private boolean permisosConcedidos() {
+		// En Android 12 (API 31) o superior es obligatorio tener BLUETOOTH_CONNECT
 		if (Build.VERSION.SDK_INT >= 31) {
-			return checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED;
+			boolean btOk = checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED;
+			if (!btOk) return false;
+		}
+		// En Android 13 (API 33) o superior, las notificaciones del monitor requieren permiso explicito.
+		// En Android 12 o inferior este permiso no existe y las notificaciones funcionan por defecto.
+		if (Build.VERSION.SDK_INT >= 33) {
+			boolean notifOk = checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+			if (!notifOk) return false;
 		}
 		return true;
 	}
 
+	/**
+	 * Pide en tiempo de ejecucion solo los permisos que soporta la version actual de Android,
+	 * evitando errores en dispositivos antiguos.
+	 */
 	private void pedirPermisos() {
 		try {
-			if (Build.VERSION.SDK_INT >= 23) {
+			if (Build.VERSION.SDK_INT >= 33) {
+				// Android 13+: Bluetooth moderno + Ubicacion + Notificaciones
+				requestPermissions(new String[]{
+						"android.permission.BLUETOOTH_CONNECT",
+						"android.permission.BLUETOOTH_SCAN",
+						"android.permission.ACCESS_FINE_LOCATION",
+						"android.permission.POST_NOTIFICATIONS"
+				}, 100);
+				Toast.makeText(this, "Solicitando permisos (Bluetooth y Notificaciones)...", Toast.LENGTH_SHORT).show();
+			} else if (Build.VERSION.SDK_INT >= 31) {
+				// Android 12: Bluetooth moderno + Ubicacion
 				requestPermissions(new String[]{
 						"android.permission.BLUETOOTH_CONNECT",
 						"android.permission.BLUETOOTH_SCAN",
 						"android.permission.ACCESS_FINE_LOCATION"
 				}, 100);
-				Toast.makeText(this, "Solicitando permisos...", Toast.LENGTH_SHORT).show();
+				Toast.makeText(this, "Solicitando permisos de Bluetooth...", Toast.LENGTH_SHORT).show();
+			} else if (Build.VERSION.SDK_INT >= 23) {
+				// Android 6 a 11: Solo necesitan Ubicacion para el escaneo BLE
+				requestPermissions(new String[]{
+						"android.permission.ACCESS_FINE_LOCATION"
+				}, 100);
+				Toast.makeText(this, "Solicitando permiso de ubicacion para BLE...", Toast.LENGTH_SHORT).show();
 			} else {
-				Toast.makeText(this, "Permisos activos por defecto", Toast.LENGTH_SHORT).show();
+				// Android 4.3 a 5.1: Permisos activos desde la instalacion
+				Toast.makeText(this, "Permisos activos por defecto en esta version", Toast.LENGTH_SHORT).show();
 			}
 		} catch (Throwable e) {
 			mostrarError(e);

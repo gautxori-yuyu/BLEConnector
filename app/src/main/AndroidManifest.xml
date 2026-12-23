@@ -49,6 +49,9 @@
             <intent-filter>
                 <action android:name="com.automagic.bleconnector.SEND" />
                 <action android:name="com.automagic.bleconnector.SYNC_AND_FETCH_LOG" />
+                <!-- para encender y apagar el monitor BLE desde Automagic -->
+                <action android:name="com.automagic.bleconnector.START_MONITOR" />
+                <action android:name="com.automagic.bleconnector.STOP_MONITOR" />
             </intent-filter>
         </receiver>
 

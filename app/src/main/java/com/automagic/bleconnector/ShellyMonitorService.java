@@ -49,271 +49,272 @@ import java.util.List;
  */
 public class ShellyMonitorService extends Service {
 
-    private static final String CHANNEL_SERVICE = "ble_monitor_fg";
-    private static final String CHANNEL_ALERTS = "ble_eventos";
-    private static final String PREFS_MONITOR = "shelly_monitor";
-    /** Manufacturer ID de Shelly en anuncios BLE. */
-    private static final int SHELLY_MFG_ID = 0x0BA9;
-    /** Una sola notificacion de estado, se actualiza en el sitio. */
-    private static final int ID_NOTIF_ESTADO = 1001;
+	private static final String CHANNEL_SERVICE = "ble_monitor_fg";
+	private static final String CHANNEL_ALERTS = "ble_eventos";
+	private static final String PREFS_MONITOR = "shelly_monitor";
+	/** Manufacturer ID de Shelly en anuncios BLE. */
+	private static final int SHELLY_MFG_ID = 0x0BA9;
+	/** Una sola notificacion de estado, se actualiza en el sitio. */
+	private static final int ID_NOTIF_ESTADO = 1001;
 
-    private BluetoothLeScanner scanner;
-    private boolean escaneando = false;
-    public static boolean isRunning = false;
+	private BluetoothLeScanner scanner;
+	private boolean escaneando = false;
+	public static boolean isRunning = false;
 
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        crearCanalesNotificacion();
-        startForeground(1, construirNotificacionServicio());
-        isRunning = true;
-        LogStore.anotar("Servicio monitor BLE iniciado (LOW_POWER, MAC guardadas, sin pull GATT).");
-        iniciarEscaneoBLE();
-    }
+	@Override
+	public void onCreate() {
+		super.onCreate();
+		crearCanalesNotificacion();
+		startForeground(1, construirNotificacionServicio());
+		isRunning = true;
+		LogStore.anotar("Servicio monitor BLE iniciado (LOW_POWER, MAC guardadas, sin pull GATT).");
+		iniciarEscaneoBLE();
+	}
 
-    @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!escaneando) {
-            iniciarEscaneoBLE();
-        }
-        return START_STICKY;
-    }
+	@Override
+	public int onStartCommand(Intent intent, int flags, int startId) {
+		if (!escaneando) {
+			iniciarEscaneoBLE();
+		}
+		return START_STICKY;
+	}
 
-    @Override
-    public void onDestroy() {
-        detenerEscaneoBLE();
-        isRunning = false;
-        LogStore.anotar("Servicio monitor BLE detenido.");
-        super.onDestroy();
-    }
+	@Override
+	public void onDestroy() {
+		detenerEscaneoBLE();
+		PushStore.volcarADisco(this);
+		isRunning = false;
+		LogStore.anotar("Servicio monitor BLE detenido.");
+		super.onDestroy();
+	}
 
-    private Notification construirNotificacionServicio() {
-        Intent abrirApp = new Intent(this, MainActivity.class);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        PendingIntent pi = PendingIntent.getActivity(this, 0, abrirApp, flags);
+	private Notification construirNotificacionServicio() {
+		Intent abrirApp = new Intent(this, MainActivity.class);
+		int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+		if (Build.VERSION.SDK_INT >= 23) {
+			flags |= PendingIntent.FLAG_IMMUTABLE;
+		}
+		PendingIntent pi = PendingIntent.getActivity(this, 0, abrirApp, flags);
 
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-                ? new Notification.Builder(this, CHANNEL_SERVICE)
-                : new Notification.Builder(this);
+		Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
+				? new Notification.Builder(this, CHANNEL_SERVICE)
+				: new Notification.Builder(this);
 
-        return b.setContentTitle("Monitor BLE activo")
-                .setSmallIcon(R.drawable.ic_launcher)
-                .setOngoing(true)
-                .setPriority(Notification.PRIORITY_MIN)
-                .setContentIntent(pi)
-                .build();
-    }
+		return b.setContentTitle("Monitor BLE activo")
+				.setSmallIcon(R.drawable.ic_launcher)
+				.setOngoing(true)
+				.setPriority(Notification.PRIORITY_MIN)
+				.setContentIntent(pi)
+				.build();
+	}
 
-    private void iniciarEscaneoBLE() {
-        if (Build.VERSION.SDK_INT < 21) {
-            LogStore.anotar("Escaneo BLE requiere Android 5.0 o superior.");
-            return;
-        }
-        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-        if (adapter == null || !adapter.isEnabled()) {
-            LogStore.anotar("Monitor BLE: Bluetooth apagado.");
-            return;
-        }
-        scanner = adapter.getBluetoothLeScanner();
-        if (scanner == null) return;
+	private void iniciarEscaneoBLE() {
+		if (Build.VERSION.SDK_INT < 21) {
+			LogStore.anotar("Escaneo BLE requiere Android 5.0 o superior.");
+			return;
+		}
+		BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+		if (adapter == null || !adapter.isEnabled()) {
+			LogStore.anotar("Monitor BLE: Bluetooth apagado.");
+			return;
+		}
+		scanner = adapter.getBluetoothLeScanner();
+		if (scanner == null) return;
 
-        try {
-            ScanSettings.Builder sb = new ScanSettings.Builder()
-                    .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER);
-            if (Build.VERSION.SDK_INT >= 23) {
-                // ALL_MATCHES, no STICKY: el Shelly anuncia un rato y calla.
-                sb.setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES);
-            }
-            ScanSettings settings = sb.build();
-            List<ScanFilter> filters = new ArrayList<ScanFilter>();
-            filters.add(new ScanFilter.Builder()
-                    .setManufacturerData(SHELLY_MFG_ID, new byte[] {})
-                    .build());
-            scanner.startScan(filters, settings, scanCallback);
-            escaneando = true;
-            LogStore.anotar("Escaneo BLE activo (LOW_POWER + filtro fabricante Shelly).");
-        } catch (SecurityException se) {
-            LogStore.anotar("Monitor BLE sin permiso de escaneo: " + se.getMessage());
-        } catch (Throwable t) {
-            LogStore.anotar("Error iniciando escaneo BLE: " + t.getMessage());
-        }
-    }
+		try {
+			ScanSettings.Builder sb = new ScanSettings.Builder()
+					.setScanMode(ScanSettings.SCAN_MODE_LOW_POWER);
+			if (Build.VERSION.SDK_INT >= 23) {
+				// ALL_MATCHES, no STICKY: el Shelly anuncia un rato y calla.
+				sb.setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES);
+			}
+			ScanSettings settings = sb.build();
+			List<ScanFilter> filters = new ArrayList<ScanFilter>();
+			filters.add(new ScanFilter.Builder()
+					.setManufacturerData(SHELLY_MFG_ID, new byte[] {})
+					.build());
+			scanner.startScan(filters, settings, scanCallback);
+			escaneando = true;
+			LogStore.anotar("Escaneo BLE activo (LOW_POWER + filtro fabricante Shelly).");
+		} catch (SecurityException se) {
+			LogStore.anotar("Monitor BLE sin permiso de escaneo: " + se.getMessage());
+		} catch (Throwable t) {
+			LogStore.anotar("Error iniciando escaneo BLE: " + t.getMessage());
+		}
+	}
 
-    private void detenerEscaneoBLE() {
-        if (Build.VERSION.SDK_INT >= 21 && scanner != null && escaneando) {
-            try {
-                scanner.stopScan(scanCallback);
-            } catch (Throwable ignored) {
-            }
-        }
-        escaneando = false;
-    }
+	private void detenerEscaneoBLE() {
+		if (Build.VERSION.SDK_INT >= 21 && scanner != null && escaneando) {
+			try {
+				scanner.stopScan(scanCallback);
+			} catch (Throwable ignored) {
+			}
+		}
+		escaneando = false;
+	}
 
-    private final ScanCallback scanCallback = (Build.VERSION.SDK_INT >= 21) ? new ScanCallback() {
-        @Override
-        public void onScanResult(int callbackType, ScanResult result) {
-            if (result == null || result.getScanRecord() == null || result.getDevice() == null) return;
+	private final ScanCallback scanCallback = (Build.VERSION.SDK_INT >= 21) ? new ScanCallback() {
+		@Override
+		public void onScanResult(int callbackType, ScanResult result) {
+			if (result == null || result.getScanRecord() == null || result.getDevice() == null) return;
 
-            int[] evento = leerEventoShelly(result);
-            if (evento == null) return;
-            int idEvento = evento[0];
-            int estado = evento[1];
-            if (idEvento == 0) return;
+			int[] evento = leerEventoShelly(result);
+			if (evento == null) return;
+			int idEvento = evento[0];
+			int estado = evento[1];
+			if (idEvento == 0) return;
 
-            String mac = result.getDevice().getAddress().toUpperCase();
-            // Solo la red propia. El resto de Shelly cercanos no entran al historial.
-            DeviceStore.BleDeviceConfig dev = DeviceStore.getDeviceByMac(ShellyMonitorService.this, mac);
-            if (dev == null) return;
+			String mac = result.getDevice().getAddress().toUpperCase();
+			// Solo la red propia. El resto de Shelly cercanos no entran al historial.
+			DeviceStore.BleDeviceConfig dev = DeviceStore.getDeviceByMac(ShellyMonitorService.this, mac);
+			if (dev == null) return;
 
-            SharedPreferences prefs = getSharedPreferences(PREFS_MONITOR, MODE_PRIVATE);
-            String claveMac = "last_event_" + mac;
-            int ultimoId = prefs.getInt(claveMac, -1);
-            if (idEvento == ultimoId) return;
-            prefs.edit().putInt(claveMac, idEvento).apply();
-            procesarNuevoEvento(dev, mac, idEvento, estado);
-        }
+			SharedPreferences prefs = getSharedPreferences(PREFS_MONITOR, MODE_PRIVATE);
+			String claveMac = "last_event_" + mac;
+			int ultimoId = prefs.getInt(claveMac, -1);
+			if (idEvento == ultimoId) return;
+			prefs.edit().putInt(claveMac, idEvento).apply();
+			procesarNuevoEvento(dev, mac, idEvento, estado);
+		}
 
-        @Override
-        public void onScanFailed(int errorCode) {
-            LogStore.anotar("Escaneo BLE fallo: codigo " + errorCode
-                    + " (1=already, 2=app-reg, 3=internal, 4=feature, 5=out-of-hw).");
-            escaneando = false;
-        }
-    } : null;
+		@Override
+		public void onScanFailed(int errorCode) {
+			LogStore.anotar("Escaneo BLE fallo: codigo " + errorCode
+					+ " (1=already, 2=app-reg, 3=internal, 4=feature, 5=out-of-hw).");
+			escaneando = false;
+		}
+	} : null;
 
-    /**
-     * Devuelve {idEvento, codigoEstado} o null si el anuncio no es nuestro.
-     * Primero el bloque de fabricante; si Android no lo parsea, el anuncio crudo.
-     */
-    private static int[] leerEventoShelly(ScanResult result) {
-        byte[] data = result.getScanRecord().getManufacturerSpecificData(SHELLY_MFG_ID);
-        int[] encontrado = buscarFirmaXm(data);
-        if (encontrado != null) return encontrado;
-        byte[] crudo = result.getScanRecord().getBytes();
-        return buscarFirmaEnAnuncioCrudo(crudo);
-    }
+	/**
+	 * Devuelve {idEvento, codigoEstado} o null si el anuncio no es nuestro.
+	 * Primero el bloque de fabricante; si Android no lo parsea, el anuncio crudo.
+	 */
+	private static int[] leerEventoShelly(ScanResult result) {
+		byte[] data = result.getScanRecord().getManufacturerSpecificData(SHELLY_MFG_ID);
+		int[] encontrado = buscarFirmaXm(data);
+		if (encontrado != null) return encontrado;
+		byte[] crudo = result.getScanRecord().getBytes();
+		return buscarFirmaEnAnuncioCrudo(crudo);
+	}
 
-    /** Firma 'XM' (0x58, 0x4D) + idEvento (2 bytes) + estado (1 byte), en cualquier offset. */
-    private static int[] buscarFirmaXm(byte[] data) {
-        if (data == null || data.length < 5) return null;
-        for (int i = 0; i <= data.length - 5; i++) {
-            if (data[i] == 0x58 && data[i + 1] == 0x4D) {
-                int idEvento = ((data[i + 2] & 0xFF) << 8) | (data[i + 3] & 0xFF);
-                int estado = data[i + 4] & 0xFF;
-                return new int[] { idEvento, estado };
-            }
-        }
-        return null;
-    }
+	/** Firma 'XM' (0x58, 0x4D) + idEvento (2 bytes) + estado (1 byte), en cualquier offset. */
+	private static int[] buscarFirmaXm(byte[] data) {
+		if (data == null || data.length < 5) return null;
+		for (int i = 0; i <= data.length - 5; i++) {
+			if (data[i] == 0x58 && data[i + 1] == 0x4D) {
+				int idEvento = ((data[i + 2] & 0xFF) << 8) | (data[i + 3] & 0xFF);
+				int estado = data[i + 4] & 0xFF;
+				return new int[] { idEvento, estado };
+			}
+		}
+		return null;
+	}
 
-    /** Company id Shelly en little-endian (A9 0B) seguido de XM. */
-    private static int[] buscarFirmaEnAnuncioCrudo(byte[] raw) {
-        if (raw == null || raw.length < 7) return null;
-        for (int i = 0; i <= raw.length - 7; i++) {
-            if ((raw[i] & 0xFF) == 0xA9 && (raw[i + 1] & 0xFF) == 0x0B
-                    && raw[i + 2] == 0x58 && raw[i + 3] == 0x4D) {
-                int idEvento = ((raw[i + 4] & 0xFF) << 8) | (raw[i + 5] & 0xFF);
-                int estado = raw[i + 6] & 0xFF;
-                return new int[] { idEvento, estado };
-            }
-        }
-        return null;
-    }
+	/** Company id Shelly en little-endian (A9 0B) seguido de XM. */
+	private static int[] buscarFirmaEnAnuncioCrudo(byte[] raw) {
+		if (raw == null || raw.length < 7) return null;
+		for (int i = 0; i <= raw.length - 7; i++) {
+			if ((raw[i] & 0xFF) == 0xA9 && (raw[i + 1] & 0xFF) == 0x0B
+					&& raw[i + 2] == 0x58 && raw[i + 3] == 0x4D) {
+				int idEvento = ((raw[i + 4] & 0xFF) << 8) | (raw[i + 5] & 0xFF);
+				int estado = raw[i + 6] & 0xFF;
+				return new int[] { idEvento, estado };
+			}
+		}
+		return null;
+	}
 
-    private void procesarNuevoEvento(DeviceStore.BleDeviceConfig dev, String macAddress,
-                                     int idEvento, int estado) {
-        String nombreDev = (dev != null && dev.id != null) ? dev.id : macAddress;
-        // 0 = salida ON sin carga especial (script: LIBRE). No es "en espera":
-        // si hay manta/xiaomi/apagado, el script anuncia ese codigo, no el 0.
-        String[] textosEstado = {
-                "Enchufe encendido, sin carga detectada",
-                "Cargando Xiaomi",
-                "Carga finalizada (corte programado)",
-                "Ejecutando corte de 15s",
-                "Manta / dispositivo de pulsos activo",
-                "Enchufe APAGADO"
-        };
-        String resumen = (estado >= 0 && estado < textosEstado.length)
-                ? textosEstado[estado]
-                : ("Evento #" + idEvento);
-        String linea = "[" + nombreDev + "] #" + idEvento + ": " + resumen;
-        LogStore.anotar("Broadcast BLE " + linea);
+	private void procesarNuevoEvento(DeviceStore.BleDeviceConfig dev, String macAddress,
+									 int idEvento, int estado) {
+		String nombreDev = (dev != null && dev.id != null) ? dev.id : macAddress;
+		// 0 = salida ON sin carga especial (script: LIBRE). No es "en espera":
+		// si hay manta/xiaomi/apagado, el script anuncia ese codigo, no el 0.
+		String[] textosEstado = {
+				"Enchufe encendido, sin carga detectada",
+				"Cargando Xiaomi",
+				"Carga finalizada (corte programado)",
+				"Ejecutando corte de 15s",
+				"Manta / dispositivo de pulsos activo",
+				"Enchufe APAGADO"
+		};
+		String resumen = (estado >= 0 && estado < textosEstado.length)
+				? textosEstado[estado]
+				: ("Evento #" + idEvento);
+		String linea = "[" + nombreDev + "] #" + idEvento + ": " + resumen;
+		LogStore.anotar("Broadcast BLE " + linea);
 
-        boolean cambioReal = PushStore.registrarPush(this, idEvento, estado, linea);
-        actualizarNotificacionUnica(nombreDev, idEvento, resumen, cambioReal);
+		boolean cambioReal = PushStore.registrarPush(this, idEvento, estado, linea);
+		actualizarNotificacionUnica(nombreDev, idEvento, resumen, cambioReal);
 
-        // Avisa a la pantalla si el historial push o el log estan abiertos.
-        // No se llama a sincronizarYLeerLog: el KVS es un pull manual.
-        try {
-            Intent tick = new Intent("com.automagic.bleconnector.LOG");
-            tick.setPackage(getPackageName());
-            sendBroadcast(tick);
-        } catch (Throwable ignored) {
-        }
-    }
+		// Avisa a la pantalla si el historial push o el log estan abiertos.
+		// No se llama a sincronizarYLeerLog: el KVS es un pull manual.
+		try {
+			Intent tick = new Intent("com.automagic.bleconnector.LOG");
+			tick.setPackage(getPackageName());
+			sendBroadcast(tick);
+		} catch (Throwable ignored) {
+		}
+	}
 
-    private void actualizarNotificacionUnica(String nombreDev, int idEvento, String resumen, boolean sonar) {
-        Intent abrirApp = new Intent(this, MainActivity.class);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        PendingIntent pi = PendingIntent.getActivity(this, ID_NOTIF_ESTADO, abrirApp, flags);
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-                ? new Notification.Builder(this, CHANNEL_ALERTS)
-                : new Notification.Builder(this);
-        // Actualizar el mismo id no vuelve a sacar el aviso ni el sonido.
-        // Si el estado cambio, se cancela y se publica de nuevo.
-        b.setContentTitle(nombreDev + " (evento #" + idEvento + ")")
-                .setContentText(resumen)
-                .setSmallIcon(R.drawable.ic_launcher)
-                .setWhen(System.currentTimeMillis())
-                .setShowWhen(true)
-                .setCategory(Notification.CATEGORY_EVENT)
-                .setAutoCancel(false)
-                .setContentIntent(pi);
-        if (sonar) {
-            b.setOnlyAlertOnce(false);
-            b.setPriority(Notification.PRIORITY_HIGH);
-            if (Build.VERSION.SDK_INT < 26) {
-                b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
-            }
-        } else {
-            b.setOnlyAlertOnce(true);
-            b.setPriority(Notification.PRIORITY_DEFAULT);
-        }
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (nm != null) {
-            if (sonar) nm.cancel(ID_NOTIF_ESTADO);
-            nm.notify(ID_NOTIF_ESTADO, b.build());
-        }
-    }
+	private void actualizarNotificacionUnica(String nombreDev, int idEvento, String resumen, boolean sonar) {
+		Intent abrirApp = new Intent(this, MainActivity.class);
+		int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+		if (Build.VERSION.SDK_INT >= 23) {
+			flags |= PendingIntent.FLAG_IMMUTABLE;
+		}
+		PendingIntent pi = PendingIntent.getActivity(this, ID_NOTIF_ESTADO, abrirApp, flags);
+		Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
+				? new Notification.Builder(this, CHANNEL_ALERTS)
+				: new Notification.Builder(this);
+		// Actualizar el mismo id no vuelve a sacar el aviso ni el sonido.
+		// Si el estado cambio, se cancela y se publica de nuevo.
+		b.setContentTitle(nombreDev + " (evento #" + idEvento + ")")
+				.setContentText(resumen)
+				.setSmallIcon(R.drawable.ic_launcher)
+				.setWhen(System.currentTimeMillis())
+				.setShowWhen(true)
+				.setCategory(Notification.CATEGORY_EVENT)
+				.setAutoCancel(false)
+				.setContentIntent(pi);
+		if (sonar) {
+			b.setOnlyAlertOnce(false);
+			b.setPriority(Notification.PRIORITY_HIGH);
+			if (Build.VERSION.SDK_INT < 26) {
+				b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
+			}
+		} else {
+			b.setOnlyAlertOnce(true);
+			b.setPriority(Notification.PRIORITY_DEFAULT);
+		}
+		NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+		if (nm != null) {
+			if (sonar) nm.cancel(ID_NOTIF_ESTADO);
+			nm.notify(ID_NOTIF_ESTADO, b.build());
+		}
+	}
 
-    private void crearCanalesNotificacion() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (nm == null) return;
-            // Canal nuevo: el anterior (shelly_bg_service) ya nacio en LOW y Android no deja bajarlo.
-            // MIN lo aparta del grupo de avisos. El sistema exige alguna notificacion de servicio.
-            nm.createNotificationChannel(new NotificationChannel(
-                    CHANNEL_SERVICE, "Monitor BLE activo", NotificationManager.IMPORTANCE_MIN));
-            NotificationChannel eventos = new NotificationChannel(
-                    CHANNEL_ALERTS, "Eventos BLE", NotificationManager.IMPORTANCE_HIGH);
-            eventos.setDescription("Suena solo cuando cambia el estado, no en cada repeticion.");
-            eventos.enableVibration(true);
-            eventos.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build());
-            nm.createNotificationChannel(eventos);
-        }
-    }
+	private void crearCanalesNotificacion() {
+		if (Build.VERSION.SDK_INT >= 26) {
+			NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+			if (nm == null) return;
+			// Canal nuevo: el anterior (shelly_bg_service) ya nacio en LOW y Android no deja bajarlo.
+			// MIN lo aparta del grupo de avisos. El sistema exige alguna notificacion de servicio.
+			nm.createNotificationChannel(new NotificationChannel(
+					CHANNEL_SERVICE, "Monitor BLE activo", NotificationManager.IMPORTANCE_MIN));
+			NotificationChannel eventos = new NotificationChannel(
+					CHANNEL_ALERTS, "Eventos BLE", NotificationManager.IMPORTANCE_HIGH);
+			eventos.setDescription("Suena solo cuando cambia el estado, no en cada repeticion.");
+			eventos.enableVibration(true);
+			eventos.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, new AudioAttributes.Builder()
+					.setUsage(AudioAttributes.USAGE_NOTIFICATION)
+					.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+					.build());
+			nm.createNotificationChannel(eventos);
+		}
+	}
 
-    @Override
-    public IBinder onBind(Intent intent) {
-        return null;
-    }
+	@Override
+	public IBinder onBind(Intent intent) {
+		return null;
+	}
 }
