@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="color_primario">#1565C0</color>
+    <color name="texto_principal">#212121</color>
+    <color name="texto_secundario">#616161</color>
+    <color name="texto_tarjeta">#263238</color>
+    <color name="fondo_resultado">#ECEFF1</color>
+    <color name="fondo_tarjeta">#F5F7F9</color>
+    <color name="fondo_consola">#1E1E1E</color>
+    <color name="texto_consola">#7CFF9A</color>
+</resources>
