@@ -1,14 +1,16 @@
 package com.automagic.bleconnector;
 
+import android.content.Context;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Define las capacidades de interfaz de cada perfil de dispositivo BLE:
- * - CONTROL: Acciones inmediatas de actuacion.
- * - INFORMACION -> PROPIEDADES: Lecturas cambiantes del entorno/carga o caracteristicas GATT.
- * - INFORMACION -> ESTADO: Diagnostico interno, red, firmware y exploracion de servicios.
- * - CONFIGURACION: Parametros persistentes o escritura cruda.
+ * - CONTROL: Acciones inmediatas de actuación.
+ * - INFORMACION -> PROPIEDADES: Lecturas cambiantes del entorno/carga o características GATT.
+ * - INFORMACION -> ESTADO: Diagnóstico interno, red, firmware y exploración de servicios.
+ * - CONFIGURACION: Parámetros persistentes o escritura cruda.
  */
 public final class DeviceProfiles {
 
@@ -43,97 +45,96 @@ public final class DeviceProfiles {
         }
     }
 
-    // =========================================================================
-    // 1. BLOQUE CONTROL (Botones rapidos)
-    // =========================================================================
-
-    public static List<AccionUi> obtenerAccionesControl(DeviceStore.BleDeviceConfig dev) {
+    // ---------- SHELLY ----------
+    public static List<AccionUi> accionesControlShelly(Context ctx) {
         List<AccionUi> list = new ArrayList<AccionUi>();
-        if (dev == null) return list;
-
-        if (dev.isShelly()) {
-            list.add(new AccionUi("Encender", "on"));
-            list.add(new AccionUi("Apagar", "off"));
-            list.add(new AccionUi("Alternar", "toggle"));
-        } else {
-            // En perfil generico BLE, el control directo es escribir trama Hex/Texto en una caracteristica
-            list.add(new AccionUi("Enviar comando (Hex/Texto)...", "write", "generic_write", null, null));
-        }
+        list.add(new AccionUi(ctx.getString(R.string.acc_encender), "on"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_apagar), "off"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_alternar), "toggle"));
         return list;
     }
 
-    // =========================================================================
-    // 2A. BLOQUE INFORMACION -> PROPIEDADES (Lecturas variables / sensores)
-    // =========================================================================
-
-    public static List<AccionUi> obtenerPropiedades(DeviceStore.BleDeviceConfig dev) {
+    public static List<AccionUi> propiedadesShelly(Context ctx) {
         List<AccionUi> list = new ArrayList<AccionUi>();
-        if (dev == null) return list;
-
-        if (dev.isShelly()) {
-            list.add(new AccionUi("Consumo electrico (W, V, A, Temperatura)", "power"));
-            list.add(new AccionUi("Log remoto de eventos (KVS)", "log_remoto", "log_remoto", null, null));
-        } else {
-            list.add(new AccionUi("Leer caracteristica por UUID...", "read", "generic_read", null, null));
-        }
+        list.add(new AccionUi(ctx.getString(R.string.acc_consumo), "power"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_log_remoto), "log_remoto", "log_remoto", null, null));
         return list;
     }
 
-    // =========================================================================
-    // 2B. BLOQUE INFORMACION -> ESTADO (Estado interno del dispositivo)
-    // =========================================================================
-
-    public static List<AccionUi> obtenerEstado(DeviceStore.BleDeviceConfig dev) {
+    public static List<AccionUi> estadoShelly(Context ctx) {
         List<AccionUi> list = new ArrayList<AccionUi>();
-        if (dev == null) return list;
-
-        if (dev.isShelly()) {
-            list.add(new AccionUi("Estado general del dispositivo", "status"));
-            list.add(new AccionUi("Datos de hardware y firmware", "info"));
-            list.add(new AccionUi("Estado de red Wi-Fi", "wifi_status"));
-            list.add(new AccionUi("Estado del sistema (memoria, uptime)", "sys_status"));
-            list.add(new AccionUi("Configuracion completa (JSON)", "config"));
-            list.add(new AccionUi("Ver ajustes del rele", "switch_config"));
-            list.add(new AccionUi("Ver ajustes de LEDs y boton", "leds_config"));
-            list.add(new AccionUi("Buscar actualizaciones de firmware", "check_update"));
-        } else {
-            list.add(new AccionUi("Explorar servicios y caracteristicas GATT", "explore"));
-        }
+        list.add(new AccionUi(ctx.getString(R.string.acc_estado_general), "status"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_info_hw), "info"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_wifi_status), "wifi_status"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_sys_status), "sys_status"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_config_json), "config"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_switch_config), "switch_config"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_leds_config), "leds_config"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_check_update), "check_update"));
         return list;
     }
 
-    // =========================================================================
-    // 3. BLOQUE CONFIGURACION (Escritura de ajustes persistentes)
-    // =========================================================================
-
-    public static List<AccionUi> obtenerConfiguracion(DeviceStore.BleDeviceConfig dev) {
+    public static List<AccionUi> configuracionShelly(Context ctx) {
         List<AccionUi> list = new ArrayList<AccionUi>();
-        if (dev == null) return list;
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_nombre), "set_name", "texto", "value",
+                ctx.getString(R.string.hint_nombre)));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_led_modo), "led_mode", "opcion", "value", null,
+                new String[]{
+                        ctx.getString(R.string.op_led_power),
+                        ctx.getString(R.string.op_led_switch),
+                        ctx.getString(R.string.op_led_off)
+                },
+                new String[]{"power", "switch", "off"}));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_led_brillo), "led_brightness", "texto_num", "value", "100"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_noche), "night_mode", "opcion", "value", null,
+                new String[]{ctx.getString(R.string.op_activar), ctx.getString(R.string.op_desactivar)},
+                new String[]{"true", "false"}));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_boton), "button_mode", "opcion", "value", null,
+                new String[]{
+                        ctx.getString(R.string.op_btn_momentary),
+                        ctx.getString(R.string.op_btn_detached)
+                },
+                new String[]{"momentary", "detached"}));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_auto_off), "auto_off", "texto_num", "seconds", "0"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_auto_on), "auto_on", "texto_num", "seconds", "0"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_estado_inicial), "initial_state", "opcion", "value", null,
+                new String[]{
+                        ctx.getString(R.string.op_ini_off),
+                        ctx.getString(R.string.op_ini_on),
+                        ctx.getString(R.string.op_ini_restore),
+                        ctx.getString(R.string.op_ini_match)
+                },
+                new String[]{"off", "on", "restore_last", "match_input"}));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_limite_pot), "power_limit", "texto_num", "value", "2500"));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_reset_contadores), "reset_counters", "confirmar", null,
+                ctx.getString(R.string.confirm_reset_contadores)));
+        list.add(new AccionUi(ctx.getString(R.string.acc_cfg_reiniciar), "reboot", "confirmar", null,
+                ctx.getString(R.string.confirm_reiniciar)));
+        return list;
+    }
 
-        if (dev.isShelly()) {
-            list.add(new AccionUi("Nombre del dispositivo...", "set_name", "texto", "value", "Nombre"));
-            list.add(new AccionUi("LEDs: modo de indicacion...", "led_mode", "opcion", "value", null,
-                    new String[]{"Segun consumo (power)", "Segun estado del rele (switch)", "Apagados (off)"},
-                    new String[]{"power", "switch", "off"}));
-            list.add(new AccionUi("LEDs: brillo (0-100)...", "led_brightness", "texto_num", "value", "100"));
-            list.add(new AccionUi("LEDs: modo noche...", "night_mode", "opcion", "value", null,
-                    new String[]{"Activar", "Desactivar"}, new String[]{"true", "false"}));
-            list.add(new AccionUi("Boton fisico...", "button_mode", "opcion", "value", null,
-                    new String[]{"Enciende/apaga el rele (momentary)", "Desconectado del rele (detached)"},
-                    new String[]{"momentary", "detached"}));
-            list.add(new AccionUi("Apagado automatico (segundos)...", "auto_off", "texto_num", "seconds", "0"));
-            list.add(new AccionUi("Encendido automatico (segundos)...", "auto_on", "texto_num", "seconds", "0"));
-            list.add(new AccionUi("Estado al arrancar...", "initial_state", "opcion", "value", null,
-                    new String[]{"Apagado (off)", "Encendido (on)", "Recordar ultimo (restore_last)", "Segun boton (match_input)"},
-                    new String[]{"off", "on", "restore_last", "match_input"}));
-            list.add(new AccionUi("Limite de potencia (vatios)...", "power_limit", "texto_num", "value", "2500"));
-            list.add(new AccionUi("Reiniciar contadores de energia", "reset_counters", "confirmar", null,
-                    "Poner a cero los contadores de energia?"));
-            list.add(new AccionUi("Reiniciar el dispositivo", "reboot", "confirmar", null,
-                    "Reiniciar el dispositivo? Se perdera la conexion unos segundos."));
-        } else {
-            list.add(new AccionUi("Escribir trama en caracteristica (UUID)...", "write", "generic_write", null, null));
-        }
+    // ---------- GENÉRICO BLE ----------
+    public static List<AccionUi> accionesControlGenerico(Context ctx) {
+        List<AccionUi> list = new ArrayList<AccionUi>();
+        list.add(new AccionUi(ctx.getString(R.string.acc_gen_enviar), "write", "generic_write", null, null));
+        return list;
+    }
+
+    public static List<AccionUi> propiedadesGenerico(Context ctx) {
+        List<AccionUi> list = new ArrayList<AccionUi>();
+        list.add(new AccionUi(ctx.getString(R.string.acc_gen_leer), "read", "generic_read", null, null));
+        return list;
+    }
+
+    public static List<AccionUi> estadoGenerico(Context ctx) {
+        List<AccionUi> list = new ArrayList<AccionUi>();
+        list.add(new AccionUi(ctx.getString(R.string.acc_gen_explorar), "explore"));
+        return list;
+    }
+
+    public static List<AccionUi> configuracionGenerico(Context ctx) {
+        List<AccionUi> list = new ArrayList<AccionUi>();
+        list.add(new AccionUi(ctx.getString(R.string.acc_gen_escribir), "write", "generic_write", null, null));
         return list;
     }
 }

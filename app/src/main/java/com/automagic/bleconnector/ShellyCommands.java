@@ -198,6 +198,10 @@ public final class ShellyCommands {
 		} else if (c.equals("kvs_get")) {
 			metodo = "KVS.Get";
 			p.put("key", requerido(in, "key"));
+		} else if (c.equals("kvs_get_many")) {
+			metodo = "KVS.GetMany";
+			String match = extra(in, "match");
+			p.put("match", match != null ? match : "dev_*");
 		} else {
 			throw new IllegalArgumentException("comando desconocido '" + cmd + "'");
 		}
@@ -247,6 +251,9 @@ public final class ShellyCommands {
 			}
 			if (c.equals("kvs_get")) {
 				return "Historial KVS:\n" + r.optString("value", "(vacio)");
+			}
+			if (c.equals("kvs_get_many")) {
+				return "Claves KVS:\n" + json(r.toString(2));
 			}
 			return json(r.toString(2));
 		} catch (Exception e) {

@@ -1,4 +1,211 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BLEConnector</string>
+
+    <!-- Pantalla principal -->
+    <string name="btn_monitor_activar">Activar monitor BLE (2º plano)</string>
+    <string name="btn_monitor_detener">Detener monitor BLE (activo)</string>
+    <string name="btn_historial_push">Historial push</string>
+    <string name="btn_gestionar">Gestionar</string>
+    <string name="sec_control">CONTROL</string>
+    <string name="sec_informacion">INFORMACIÓN</string>
+    <string name="btn_propiedades">Propiedades</string>
+    <string name="btn_estado">Estado</string>
+    <string name="sec_configuracion">CONFIGURACIÓN</string>
+    <string name="btn_ajustes_dispositivo">Ajustes del dispositivo…</string>
+    <string name="sec_resultado_abierto">RESULTADO ▼</string>
+    <string name="sec_resultado_cerrado">RESULTADO ▶ (pulsar para desplegar)</string>
+    <string name="txt_sin_resultados">Sin resultados todavía.</string>
+    <string name="btn_copiar_resultado">Copiar resultado</string>
+    <string name="btn_limpiar">Limpiar</string>
+
+    <!-- Vista Log e Historial Push -->
+    <string name="sec_log_tiempo_real">LOG DE EJECUCIÓN EN TIEMPO REAL</string>
+    <string name="txt_arrancando">Arrancando…</string>
+    <string name="btn_limpiar_log">Limpiar log</string>
+    <string name="btn_copiar_log">Copiar log</string>
+    <string name="btn_volver">Volver</string>
+    <string name="sec_historial_funcionamiento">HISTORIAL DE FUNCIONAMIENTO</string>
+    <string name="txt_sin_eventos">Sin eventos registrados todavía.</string>
+    <string name="btn_limpiar_historial">Limpiar historial</string>
+    <string name="btn_copiar_historial">Copiar historial</string>
+
+    <!-- Diálogo de dispositivo -->
+    <string name="dlg_lbl_perfil">Perfil del dispositivo</string>
+    <string name="dlg_lbl_nombre">Nombre / ID (ej. enchufe_salon)</string>
+    <string name="dlg_hint_id">ID / nombre (ej. salon)</string>
+    <string name="dlg_lbl_mac">Dirección MAC BLE (AA:BB:CC:DD:EE:FF)</string>
+    <string name="dlg_hint_mac">MAC BLE (AA:BB:CC:DD:EE:FF)</string>
+    <string name="btn_escanear">Escanear</string>
+    <string name="dlg_lbl_usuario">Usuario RPC (por defecto: admin)</string>
+    <string name="dlg_hint_usuario">Usuario</string>
+    <string name="dlg_default_usuario">admin</string>
+    <string name="dlg_lbl_pass">Contraseña RPC (opcional)</string>
+    <string name="dlg_hint_pass">Clave del Shelly (vacío si no tiene)</string>
+
+    <!-- Menús y diálogos de MainActivity -->
+    <string name="menu_log">Registro (log)</string>
+    <string name="menu_permisos">Permisos Bluetooth</string>
+    <string name="menu_ayuda">Ayuda: intents para Automagic</string>
+    <string name="titulo_info_propiedades">Información - Propiedades</string>
+    <string name="titulo_info_estado">Información - Estado</string>
+    <string name="titulo_configuracion">Configuración</string>
+    <string name="btn_cerrar">Cerrar</string>
+    <string name="btn_enviar">Enviar</string>
+    <string name="btn_cancelar">Cancelar</string>
+    <string name="btn_guardar">Guardar</string>
+    <string name="btn_eliminar">Eliminar</string>
+    <string name="btn_si">Sí</string>
+    <string name="btn_no">No</string>
+
+    <string name="spn_sin_dispositivos">Sin dispositivos (pulsa Gestionar)</string>
+    <string name="info_ningun_dispositivo">Ningún dispositivo seleccionado</string>
+    <string name="info_error_dispositivo">Error creando dispositivo</string>
+    <string name="info_resumen_shelly">%1$s  |  usuario %2$s (%3$s)</string>
+    <string name="info_con_clave">con clave</string>
+    <string name="info_sin_clave">sin clave</string>
+    <string name="info_resumen_generico">%1$s  |  BLE genérico (GATT)</string>
+
+    <string name="msg_concede_permisos_monitor">Concede los permisos y vuelve a activar el monitor</string>
+    <string name="msg_concede_permiso_orden">Concede el permiso y repite la orden</string>
+    <string name="msg_sincronizando_log">Sincronizando reloj y leyendo log remoto de %1$s…</string>
+    <string name="msg_leyendo_ajustes">Leyendo ajustes actuales de %1$s…</string>
+    <string name="msg_conectando_ble">Conectando por BLE con %1$s (%2$s)…</string>
+    <string name="msg_sin_acciones_perfil">No hay acciones disponibles para este perfil</string>
+    <string name="msg_pulsa_gestionar">Pulsa «Gestionar» para añadir un dispositivo</string>
+    <string name="msg_valor_vacio">Valor vacío</string>
+    <string name="msg_uuid_datos_obligatorios">UUID y datos son obligatorios</string>
+    <string name="msg_id_mac_obligatorios">El ID y la MAC son obligatorios</string>
+    <string name="msg_permisos_activos_defecto">Permisos activos por defecto en esta versión</string>
+    <string name="msg_no_hay_seleccionado">No hay dispositivo seleccionado</string>
+    <string name="msg_confirmar_eliminar">¿Eliminar el dispositivo «%1$s»?</string>
+    <string name="msg_activa_bt_primero">Activa el Bluetooth primero</string>
+    <string name="msg_escaneando_ble">Escaneando BLE (3 s)…</string>
+    <string name="msg_sin_permiso_escaneo">Sin permiso de escaneo BLE</string>
+    <string name="msg_no_encontrados_ble">No se encontraron dispositivos BLE</string>
+    <string name="msg_bt_cancelado">Bluetooth sin activar: orden cancelada</string>
+    <string name="msg_exportados">%1$d dispositivos exportados</string>
+    <string name="msg_importados">%1$d dispositivos importados</string>
+    <string name="msg_error_completar">No se pudo completar: %1$s</string>
+    <string name="msg_resultado_copiado">Resultado copiado</string>
+    <string name="msg_log_copiado">Log copiado</string>
+    <string name="msg_historial_copiado">Historial copiado</string>
+    <string name="msg_guia_copiada">Guía copiada al portapapeles</string>
+
+    <string name="titulo_leer_gatt">Leer característica GATT</string>
+    <string name="hint_uuid_ejemplo">UUID (ej. 00002a19-0000-1000-8000-00805f9b34fb)</string>
+    <string name="titulo_escribir_gatt">Escribir en característica GATT</string>
+    <string name="hint_uuid_gatt">UUID de característica GATT</string>
+    <string name="hint_datos_gatt">HEX:0102FF  o  TXT:hola</string>
+
+    <string name="titulo_gestion_dispositivos">Gestión de dispositivos</string>
+    <string name="op_anadir_dispositivo">+ Añadir nuevo dispositivo</string>
+    <string name="op_editar_dispositivo">Editar dispositivo actual</string>
+    <string name="op_eliminar_dispositivo">Eliminar dispositivo actual</string>
+    <string name="op_exportar_dispositivos">Exportar dispositivos (archivo JSON)</string>
+    <string name="op_importar_dispositivos">Importar dispositivos (archivo JSON)</string>
+    <string name="titulo_anadir_dispositivo">Añadir dispositivo</string>
+    <string name="titulo_editar_dispositivo">Editar dispositivo</string>
+    <string name="perfil_shelly">Shelly (RPC sobre BLE)</string>
+    <string name="perfil_generico">Genérico BLE (GATT estándar)</string>
+    <string name="titulo_dispositivos_encontrados">Dispositivos encontrados</string>
+    <string name="dispositivo_sin_nombre">Sin nombre</string>
+    <string name="etiqueta_actual_lista">%1$s  [Actual: %2$s]</string>
+    <string name="etiqueta_actual_dialogo">%1$s (actual: %2$s)</string>
+
+    <!-- Perfiles de acciones (DeviceProfiles) -->
+    <string name="acc_encender">Encender</string>
+    <string name="acc_apagar">Apagar</string>
+    <string name="acc_alternar">Alternar</string>
+    <string name="acc_consumo">Consumo eléctrico (W, V, A, Temperatura)</string>
+    <string name="acc_log_remoto">Log remoto de eventos (KVS)</string>
+    <string name="acc_estado_general">Estado general del dispositivo</string>
+    <string name="acc_info_hw">Datos de hardware y firmware</string>
+    <string name="acc_wifi_status">Estado de red Wi-Fi</string>
+    <string name="acc_sys_status">Estado del sistema (memoria, uptime)</string>
+    <string name="acc_config_json">Configuración completa (JSON)</string>
+    <string name="acc_switch_config">Ver ajustes del relé</string>
+    <string name="acc_leds_config">Ver ajustes de LEDs y botón</string>
+    <string name="acc_check_update">Buscar actualizaciones de firmware</string>
+
+    <string name="acc_cfg_nombre">Nombre del dispositivo…</string>
+    <string name="hint_nombre">Nombre</string>
+    <string name="acc_cfg_led_modo">LEDs: modo de indicación…</string>
+    <string name="op_led_power">Según consumo (power)</string>
+    <string name="op_led_switch">Según estado del relé (switch)</string>
+    <string name="op_led_off">Apagados (off)</string>
+    <string name="acc_cfg_led_brillo">LEDs: brillo (0-100)…</string>
+    <string name="acc_cfg_noche">LEDs: modo noche…</string>
+    <string name="op_activar">Activar</string>
+    <string name="op_desactivar">Desactivar</string>
+    <string name="acc_cfg_boton">Botón físico…</string>
+    <string name="op_btn_momentary">Enciende/apaga el relé (momentary)</string>
+    <string name="op_btn_detached">Desconectado del relé (detached)</string>
+    <string name="acc_cfg_auto_off">Apagado automático (segundos)…</string>
+    <string name="acc_cfg_auto_on">Encendido automático (segundos)…</string>
+    <string name="acc_cfg_estado_inicial">Estado al arrancar…</string>
+    <string name="op_ini_off">Apagado (off)</string>
+    <string name="op_ini_on">Encendido (on)</string>
+    <string name="op_ini_restore">Recordar último (restore_last)</string>
+    <string name="op_ini_match">Según botón (match_input)</string>
+    <string name="acc_cfg_limite_pot">Límite de potencia (vatios)…</string>
+    <string name="acc_cfg_reset_contadores">Reiniciar contadores de energía</string>
+    <string name="confirm_reset_contadores">¿Poner a cero los contadores de energía?</string>
+    <string name="acc_cfg_reiniciar">Reiniciar el dispositivo</string>
+    <string name="confirm_reiniciar">¿Reiniciar el dispositivo? Se perderá la conexión unos segundos.</string>
+
+    <string name="acc_gen_enviar">Enviar comando (Hex/Texto)…</string>
+    <string name="acc_gen_leer">Leer característica por UUID…</string>
+    <string name="acc_gen_explorar">Explorar servicios y características GATT</string>
+    <string name="acc_gen_escribir">Escribir trama en característica (UUID)…</string>
+
+    <!-- Servicio monitor y notificaciones -->
+    <string name="notif_espera_titulo">Monitor BLE en espera</string>
+    <string name="notif_espera_texto">Escuchando dispositivos sin actividad reciente</string>
+    <string name="canal_silencioso_nombre">Estado continuo BLE</string>
+    <string name="canal_silencioso_desc">Muestra el estado actual del dispositivo sin sonar.</string>
+    <string name="canal_alertas_nombre">Cambios de estado BLE</string>
+    <string name="canal_alertas_desc">Suena solo cuando un dispositivo cambia realmente de estado.</string>
+    <string name="notif_en_este_estado">En este estado: %1$s</string>
+    <string name="notif_estado_actual">Estado actual: %1$s (desde hace %2$s)</string>
+    <string name="notif_potencia">Potencia: %1$.1f W</string>
+    <string name="notif_medida_maxima">Medida máxima en tramo: %1$.1f %2$s</string>
+    <string name="notif_monitor_activo">Monitor activo: %1$s</string>
+    <string name="notif_actividad_reciente">Actividad reciente:</string>
+    <string name="notif_multi_titulo">%1$d dispositivos BLE activos</string>
+
+    <!-- Historial Push (PushStore) -->
+    <string name="push_sin_actividad">Todavía no hay actividad registrada de ningún dispositivo.</string>
+    <string name="push_sin_historial_dev">Sin historial registrado para el dispositivo seleccionado.</string>
+    <string name="push_cabecera_dispositivo">DISPOSITIVO: %1$s</string>
+    <string name="push_desde_hace">desde hace %1$s</string>
+    <string name="push_durante">durante %1$s</string>
+
+    <!-- Parser BLE (BleAdvParser) -->
+    <string name="st_shelly_0">Enchufe encendido, sin carga</string>
+    <string name="st_shelly_1">Enchufe APAGADO</string>
+    <string name="st_shelly_2">Carga finalizada (espera de corte)</string>
+    <string name="st_shelly_3">Ejecutando corte de 15s</string>
+    <string name="st_shelly_4">Carga desconocida (aprendiendo…)</string>
+    <string name="st_shelly_perfil">Dispositivo activo (perfil #%1$d)</string>
+    <string name="st_ble_bateria">Batería al %1$d%%</string>
+    <string name="st_ble_temperatura">Temperatura: %1$.1f °C</string>
+    <string name="st_ble_senal_activa">Señal activa (trama %1$s)</string>
+    <string name="st_ble_apagado">Apagado</string>
+    <string name="st_ble_encendido">Encendido</string>
+
+    <!-- Ayuda estructurada -->
+    <string name="titulo_guia_integracion">Guía de Integración (Automagic)</string>
+    <string name="btn_copiar_guia">Copiar texto completo</string>
+    <string name="ayuda_card1_tit">1. Destino del Broadcast (Automagic)</string>
+    <string name="ayuda_card1_txt">· Acción:  com.automagic.bleconnector.SEND\n· Paquete: %1$s\n· Clase:   com.automagic.bleconnector.BleReceiver</string>
+    <string name="ayuda_card2_tit">2. Extras principales (tipo texto)</string>
+    <string name="ayuda_card2_txt">· id / mac: identificador o MAC del dispositivo\n· mode:     shelly (por defecto) o generic\n· cmd:      orden a ejecutar (ver lista)\n· reply:    true para recibir respuesta en Automagic\n· reply_package: paquete de Automagic</string>
+    <string name="ayuda_card3_tit">3. Órdenes Shelly y Genérico BLE</string>
+    <string name="ayuda_card3_txt">· Control: on, off, toggle (opcional seconds=N)\n· Propiedades: power (consumo), kvs_get\n· Estado: status, info, wifi_status, sys_status, config\n· Ajustes: set_name, led_mode, led_brightness, auto_off, auto_on, initial_state, power_limit\n· Genérico BLE: explore, read (params=UUID), write (params=UUID|HEX:0102 o TXT:hola)</string>
+    <string name="ayuda_card4_tit">4. Monitor en segundo plano</string>
+    <string name="ayuda_card4_txt">· Iniciar: com.automagic.bleconnector.START_MONITOR\n· Detener: com.automagic.bleconnector.STOP_MONITOR</string>
+    <string name="ayuda_card5_tit">5. Respuesta (com.automagic.bleconnector.RESULT)</string>
+    <string name="ayuda_card5_txt">· Devuelve: ok (boolean), text (legible), result (JSON)\n· Variables directas: r_apower, r_voltage, r_current, r_output, r_energy_wh, r_temp_c</string>
 </resources>
+

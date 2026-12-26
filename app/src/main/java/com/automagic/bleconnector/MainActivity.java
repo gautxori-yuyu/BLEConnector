@@ -100,7 +100,10 @@ public class MainActivity extends Activity {
 				} catch (Exception ignored) {}
 			}
 			if (d != null) {
-				abrirMenuAcciones("Configuracion", DeviceProfiles.obtenerConfiguracion(d));
+				BleDevice dev = BleDevice.Factory.create(d);
+				if (dev != null) {
+					abrirMenuAcciones(getString(R.string.titulo_configuracion), dev.getConfigurationActions(MainActivity.this));
+				}
 			}
 		}
 	};
@@ -121,19 +124,19 @@ public class MainActivity extends Activity {
 		try {
 			setContentView(R.layout.main);
 
-			spnDispositivos = (Spinner) findViewById(R.id.spnDispositivos);
-			txtDispositivoInfo = (TextView) findViewById(R.id.txtDispositivoInfo);
-			layoutControlBotones = (LinearLayout) findViewById(R.id.layoutControlBotones);
-			lblResultado = (TextView) findViewById(R.id.lblResultado);
-			txtResultado = (TextView) findViewById(R.id.txtResultado);
-			txtLog = (TextView) findViewById(R.id.txtLog);
-			txtPush = (TextView) findViewById(R.id.txtPush);
+			spnDispositivos = findViewById(R.id.spnDispositivos);
+			txtDispositivoInfo = findViewById(R.id.txtDispositivoInfo);
+			layoutControlBotones = findViewById(R.id.layoutControlBotones);
+			lblResultado = findViewById(R.id.lblResultado);
+			txtResultado = findViewById(R.id.txtResultado);
+			txtLog = findViewById(R.id.txtLog);
+			txtPush = findViewById(R.id.txtPush);
 			vistaPrincipal = findViewById(R.id.vistaPrincipal);
 			vistaLog = findViewById(R.id.vistaLog);
 			vistaPush = findViewById(R.id.vistaPush);
 			scrollLog = (ScrollView) vistaLog;
 			scrollPush = (ScrollView) vistaPush;
-			scrollResultado = (ScrollView) findViewById(R.id.scrollResultado);
+			scrollResultado = findViewById(R.id.scrollResultado);
 
 			configurarEventos();
 
@@ -166,23 +169,36 @@ public class MainActivity extends Activity {
 			@Override public void onClick(View v) { mostrarMenuGestionDispositivo(); }
 		});
 		enlazar(R.id.btnInfoPropiedades, new View.OnClickListener() {
-			@Override public void onClick(View v) {
+			@Override
+			public void onClick(View v) {
 				DeviceStore.BleDeviceConfig d = dispositivoActual();
-				if (d != null) abrirMenuAcciones("Informacion - Propiedades", DeviceProfiles.obtenerPropiedades(d));
+				if (d == null) return;
+				BleDevice device = BleDevice.Factory.create(d);
+				if (device != null) {
+					abrirMenuAcciones(getString(R.string.titulo_info_propiedades), device.getPropertyActions(MainActivity.this));
+				}
 			}
 		});
 		enlazar(R.id.btnInfoEstado, new View.OnClickListener() {
-			@Override public void onClick(View v) {
+			@Override
+			public void onClick(View v) {
 				DeviceStore.BleDeviceConfig d = dispositivoActual();
-				if (d != null) abrirMenuAcciones("Informacion - Estado", DeviceProfiles.obtenerEstado(d));
+				if (d == null) return;
+				BleDevice device = BleDevice.Factory.create(d);
+				if (device != null) {
+					abrirMenuAcciones(getString(R.string.titulo_info_estado), device.getStateActions(MainActivity.this));
+				}
 			}
 		});
 		enlazar(R.id.btnConfiguracion, new View.OnClickListener() {
-			@Override public void onClick(View v) { abrirConfiguracionConLecturaPrevia(); }
+			@Override
+			public void onClick(View v) {
+				abrirConfiguracionConLecturaPrevia();
+			}
 		});
 		enlazar(R.id.btnCopiarResultado, new View.OnClickListener() {
 			@Override public void onClick(View v) {
-				copiarAlPortapapeles("resultado", txtResultado.getText().toString(), "Resultado copiado");
+				copiarAlPortapapeles("resultado", txtResultado.getText().toString(), getString(R.string.msg_resultado_copiado));
 			}
 		});
 		enlazar(R.id.btnLimpiarResultado, new View.OnClickListener() {
@@ -200,7 +216,7 @@ public class MainActivity extends Activity {
 		});
 		enlazar(R.id.btnCopiar, new View.OnClickListener() {
 			@Override public void onClick(View v) {
-				copiarAlPortapapeles("log", txtLog.getText().toString(), "Log copiado");
+				copiarAlPortapapeles("log", txtLog.getText().toString(), getString(R.string.msg_log_copiado));
 			}
 		});
 		enlazar(R.id.btnVolver, new View.OnClickListener() {
@@ -214,7 +230,7 @@ public class MainActivity extends Activity {
 		});
 		enlazar(R.id.btnCopiarPush, new View.OnClickListener() {
 			@Override public void onClick(View v) {
-				copiarAlPortapapeles("push", txtPush.getText().toString(), "Historial copiado");
+				copiarAlPortapapeles("push", txtPush.getText().toString(), getString(R.string.msg_historial_copiado));
 			}
 		});
 		enlazar(R.id.btnVolverPush, new View.OnClickListener() {
@@ -278,9 +294,9 @@ public class MainActivity extends Activity {
 
 	@Override
 	public boolean onCreateOptionsMenu(Menu menu) {
-		menu.add(0, 1, 0, "Registro (log)");
-		menu.add(0, 2, 1, "Permisos Bluetooth");
-		menu.add(0, 3, 2, "Ayuda: intents para Automagic");
+		menu.add(0, 1, 0, R.string.menu_log);
+		menu.add(0, 2, 1, R.string.menu_permisos);
+		menu.add(0, 3, 2, R.string.menu_ayuda);
 		return true;
 	}
 
@@ -288,11 +304,11 @@ public class MainActivity extends Activity {
 	public boolean onOptionsItemSelected(MenuItem item) {
 		switch (item.getItemId()) {
 			case 1: mostrarLog(true); return true;
-            case 2: pedirPermisos(); return true;
-            case 3: mostrarAyudaEstructurada(); return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
+			case 2: pedirPermisos(); return true;
+			case 3: mostrarAyudaEstructurada(); return true;
+		}
+		return super.onOptionsItemSelected(item);
+	}
 	// ------------------------------------------------------------------
 	// Monitor en segundo plano y visibilidad de vistas
 	// ------------------------------------------------------------------
@@ -303,7 +319,7 @@ public class MainActivity extends Activity {
 		} else {
 			if (!permisosConcedidos()) {
 				pedirPermisos();
-				Toast.makeText(this, "Concede los permisos y vuelve a activar el monitor", Toast.LENGTH_LONG).show();
+				Toast.makeText(this, R.string.msg_concede_permisos_monitor, Toast.LENGTH_LONG).show();
 				return;
 			}
 			BleReceiver.controlarServicioMonitor(this, true);
@@ -314,11 +330,11 @@ public class MainActivity extends Activity {
 	}
 
 	private void actualizarTextoBotonServicio() {
-		Button btn = (Button) findViewById(R.id.btnToggleService);
+		Button btn = findViewById(R.id.btnToggleService);
 		if (btn == null) return;
 		btn.setText(ShellyMonitorService.isRunning
-				? "Detener monitor BLE (activo)"
-				: "Activar monitor BLE (2º plano)");
+				? R.string.btn_monitor_detener
+				: R.string.btn_monitor_activar);
 	}
 
 	private void alternarVisibilidadResultado(boolean visible) {
@@ -327,7 +343,7 @@ public class MainActivity extends Activity {
 			scrollResultado.setVisibility(visible ? View.VISIBLE : View.GONE);
 		}
 		if (lblResultado != null) {
-			lblResultado.setText(visible ? "RESULTADO \u25bc" : "RESULTADO \u25b6 (pulsar para desplegar)");
+			lblResultado.setText(visible ? R.string.sec_resultado_abierto : R.string.sec_resultado_cerrado);
 		}
 	}
 
@@ -336,10 +352,10 @@ public class MainActivity extends Activity {
 		if (d == null) return;
 		if (!permisosConcedidos()) {
 			pedirPermisos();
-			Toast.makeText(this, "Concede el permiso y repite la orden", Toast.LENGTH_LONG).show();
+			Toast.makeText(this, R.string.msg_concede_permiso_orden, Toast.LENGTH_LONG).show();
 			return;
 		}
-		LogStore.setResultado("Sincronizando reloj y leyendo log remoto de " + d.id + "...");
+		LogStore.setResultado(getString(R.string.msg_sincronizando_log, d.id));
 		refrescarResultado();
 		BleReceiver.sincronizarYLeerLog(this, d.mac);
 	}
@@ -394,7 +410,7 @@ public class MainActivity extends Activity {
 	private void refrescarResultado() {
 		if (txtResultado == null) return;
 		String r = LogStore.getResultado();
-		txtResultado.setText(r.length() == 0 ? "Sin resultados todavia." : r);
+		txtResultado.setText(r.length() == 0 ? getString(R.string.txt_sin_resultados) : r);
 		if (r.length() > 0 && !resultadoVisible) {
 			alternarVisibilidadResultado(true);
 		}
@@ -416,10 +432,11 @@ public class MainActivity extends Activity {
 		}
 
 		if (etiquetas.isEmpty()) {
-			etiquetas.add("Sin dispositivos (pulsa Gestionar)");
+			etiquetas.add(getString(R.string.spn_sin_dispositivos));
 		}
 
 		ignorarSeleccionSpinner = true;
+		final int colorPrincipal = getResources().getColor(R.color.texto_principal);
 		ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
 				android.R.layout.simple_spinner_item, etiquetas) {
 			@Override
@@ -427,7 +444,7 @@ public class MainActivity extends Activity {
 				TextView tv = (TextView) super.getView(position, convertView, parent);
 				tv.setTextSize(19f);
 				tv.setTypeface(null, Typeface.BOLD);
-				tv.setTextColor(Color.parseColor("#212121"));
+				tv.setTextColor(colorPrincipal);
 				return tv;
 			}
 		};
@@ -442,31 +459,35 @@ public class MainActivity extends Activity {
 	}
 
 	private void refrescarPerfilActivo(DeviceStore.BleDeviceConfig d) {
-		layoutControlBotones.removeAllViews();
-
 		if (d == null) {
-			txtDispositivoInfo.setText("Pulsa 'Gestionar' para anadir un dispositivo BLE.");
+			txtDispositivoInfo.setText(R.string.info_ningun_dispositivo);
+			layoutControlBotones.removeAllViews();
 			return;
 		}
 
-		String extraCreds = d.isShelly()
-				? ("  |  usuario " + d.user + ((d.pass != null && d.pass.length() > 0) ? " (con clave)" : " (sin clave)"))
-				: "  |  BLE estandar";
-		txtDispositivoInfo.setText(d.mac + extraCreds);
+		BleDevice device = BleDevice.Factory.create(d);
+		if (device == null) {
+			txtDispositivoInfo.setText(R.string.info_error_dispositivo);
+			layoutControlBotones.removeAllViews();
+			return;
+		}
 
-		List<DeviceProfiles.AccionUi> controles = DeviceProfiles.obtenerAccionesControl(d);
+		txtDispositivoInfo.setText(device.getSummaryInfo(this));
+
+		layoutControlBotones.removeAllViews();
+		List<DeviceProfiles.AccionUi> controles = device.getControlActions(this);
 		for (int i = 0; i < controles.size(); i++) {
 			final DeviceProfiles.AccionUi acc = controles.get(i);
 			Button btn = new Button(this);
 			btn.setText(acc.etiqueta);
-			LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-					0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-			if (i > 0) lp.leftMargin = 6;
-			btn.setLayoutParams(lp);
 			btn.setOnClickListener(new View.OnClickListener() {
-				@Override public void onClick(View v) { ejecutarAccionPerfil(acc); }
+				@Override
+				public void onClick(View v) {
+					ejecutarAccionPerfil(acc);
+				}
 			});
-			layoutControlBotones.addView(btn);
+			layoutControlBotones.addView(btn, new LinearLayout.LayoutParams(
+					0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 		}
 	}
 
@@ -477,9 +498,11 @@ public class MainActivity extends Activity {
 	private void abrirConfiguracionConLecturaPrevia() {
 		final DeviceStore.BleDeviceConfig d = dispositivoActual();
 		if (d == null) return;
+		final BleDevice device = BleDevice.Factory.create(d);
+		if (device == null) return;
 
-		if (!d.isShelly()) {
-			abrirMenuAcciones("Configuracion", DeviceProfiles.obtenerConfiguracion(d));
+		if (!device.hasCapability(BleDevice.Capability.SHELLY_RPC)) {
+			abrirMenuAcciones(getString(R.string.titulo_configuracion), device.getConfigurationActions(this));
 			return;
 		}
 
@@ -489,18 +512,13 @@ public class MainActivity extends Activity {
 		}
 
 		esperandoConfigParaMenu = true;
-		LogStore.setResultado("Leyendo ajustes actuales de " + d.id + "...");
+		LogStore.setResultado(getString(R.string.msg_leyendo_ajustes, d.id));
 		refrescarResultado();
 
-		Intent intent = new Intent(this, BleReceiver.class);
-		intent.setAction(BleReceiver.ACTION_SEND);
-		intent.putExtra("id", d.id);
-		intent.putExtra("mac", d.mac);
-		intent.putExtra("mode", d.type);
-		intent.putExtra("cmd", "config");
-		intent.putExtra("reply", true);
-		intent.putExtra("reply_package", getPackageName());
-		BleReceiver.ejecutarOrden(this, intent);
+		android.os.Bundle extras = new android.os.Bundle();
+		extras.putBoolean("reply", true);
+		extras.putString("reply_package", getPackageName());
+		device.sendCommand(this, "config", extras);
 
 		// Salvaguarda: si en 3.5s no responde (por ej. fuera de alcance), abrimos el menu igualmente
 		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
@@ -508,7 +526,7 @@ public class MainActivity extends Activity {
 			public void run() {
 				if (esperandoConfigParaMenu) {
 					esperandoConfigParaMenu = false;
-					abrirMenuAcciones("Configuracion", DeviceProfiles.obtenerConfiguracion(d));
+					abrirMenuAcciones(getString(R.string.titulo_configuracion), device.getConfigurationActions(MainActivity.this));
 				}
 			}
 		}, 3500);
@@ -541,7 +559,7 @@ public class MainActivity extends Activity {
 				JSONObject ui = ultimaConfigShelly.optJSONObject("plugs_ui");
 				JSONObject leds = (ui != null) ? ui.optJSONObject("leds") : null;
 				JSONObject nm = (leds != null) ? leds.optJSONObject("night_mode") : null;
-				return (nm != null) ? (nm.optBoolean("enable") ? "Activado" : "Desactivado") : "";
+				return (nm != null) ? getString(nm.optBoolean("enable") ? R.string.op_activar : R.string.op_desactivar) : "";
 			}
 			if ("button_mode".equals(cmd)) {
 				JSONObject ui = ultimaConfigShelly.optJSONObject("plugs_ui");
@@ -574,7 +592,7 @@ public class MainActivity extends Activity {
 
 	private void abrirMenuAcciones(String titulo, final List<DeviceProfiles.AccionUi> acciones) {
 		if (acciones == null || acciones.isEmpty()) {
-			Toast.makeText(this, "No hay acciones disponibles para este perfil", Toast.LENGTH_SHORT).show();
+			Toast.makeText(this, R.string.msg_sin_acciones_perfil, Toast.LENGTH_SHORT).show();
 			return;
 		}
 		if (acciones.size() == 1) {
@@ -586,8 +604,9 @@ public class MainActivity extends Activity {
 		for (int i = 0; i < acciones.size(); i++) {
 			DeviceProfiles.AccionUi a = acciones.get(i);
 			String actual = obtenerValorActualConfig(a.cmd);
+			String base = a.etiqueta.replace("…", "").replace("...", "");
 			etiquetas[i] = (actual.length() > 0)
-					? (a.etiqueta.replace("...", "") + "  [Actual: " + actual + "]")
+					? getString(R.string.etiqueta_actual_lista, base, actual)
 					: a.etiqueta;
 		}
 
@@ -599,7 +618,7 @@ public class MainActivity extends Activity {
 						ejecutarAccionPerfil(acciones.get(which));
 					}
 				})
-				.setNegativeButton("Cerrar", null)
+				.setNegativeButton(R.string.btn_cerrar, null)
 				.show();
 	}
 
@@ -612,6 +631,7 @@ public class MainActivity extends Activity {
 		}
 
 		String valorActual = obtenerValorActualConfig(acc.cmd);
+		String base = acc.etiqueta.replace("…", "").replace("...", "");
 
 		if ("confirmar".equals(acc.tipoDialogo)) {
 			confirmar(acc.hintOInicial, new Runnable() {
@@ -622,21 +642,21 @@ public class MainActivity extends Activity {
 					? InputType.TYPE_CLASS_NUMBER
 					: InputType.TYPE_CLASS_TEXT;
 			String tituloConActual = (valorActual.length() > 0)
-					? (acc.etiqueta.replace("...", "") + " (actual: " + valorActual + ")")
+					? getString(R.string.etiqueta_actual_dialogo, base, valorActual)
 					: acc.etiqueta;
 			pedirTexto(tituloConActual, acc.hintOInicial, tipoInput, valorActual, new AlTexto() {
 				@Override public void ok(String v) { enviarComando(acc.cmd, acc.paramClave, v); }
 			});
 		} else if ("opcion".equals(acc.tipoDialogo)) {
 			String tituloConActual = (valorActual.length() > 0)
-					? (acc.etiqueta.replace("...", "") + " (actual: " + valorActual + ")")
+					? getString(R.string.etiqueta_actual_dialogo, base, valorActual)
 					: acc.etiqueta;
 			pedirOpcion(tituloConActual, acc.opcionesEtiquetas, acc.opcionesValores, acc.cmd, acc.paramClave);
 		} else if ("log_remoto".equals(acc.tipoDialogo)) {
 			solicitarLogRemoto();
 		} else if ("generic_read".equals(acc.tipoDialogo)) {
-			pedirTexto("Leer caracteristica GATT",
-					"UUID (ej. 00002a19-0000-1000-8000-00805f9b34fb)",
+			pedirTexto(getString(R.string.titulo_leer_gatt),
+					getString(R.string.hint_uuid_ejemplo),
 					InputType.TYPE_CLASS_TEXT, "", new AlTexto() {
 						@Override public void ok(String uuid) { enviarComando("read", "params", uuid); }
 					});
@@ -651,31 +671,31 @@ public class MainActivity extends Activity {
 		caja.setPadding(40, 16, 40, 0);
 
 		final EditText edtUuid = new EditText(this);
-		edtUuid.setHint("UUID de caracteristica GATT");
+		edtUuid.setHint(R.string.hint_uuid_gatt);
 		edtUuid.setSingleLine(true);
 		caja.addView(edtUuid);
 
 		final EditText edtDatos = new EditText(this);
-		edtDatos.setHint("HEX:0102FF  o  TXT:hola");
+		edtDatos.setHint(R.string.hint_datos_gatt);
 		edtDatos.setSingleLine(true);
 		caja.addView(edtDatos);
 
 		new AlertDialog.Builder(this)
-				.setTitle("Escribir en caracteristica GATT")
+				.setTitle(R.string.titulo_escribir_gatt)
 				.setView(caja)
-				.setPositiveButton("Enviar", new DialogInterface.OnClickListener() {
+				.setPositiveButton(R.string.btn_enviar, new DialogInterface.OnClickListener() {
 					@Override
 					public void onClick(DialogInterface dialog, int which) {
 						String uuid = edtUuid.getText().toString().trim();
 						String datos = edtDatos.getText().toString().trim();
 						if (uuid.length() == 0 || datos.length() == 0) {
-							Toast.makeText(MainActivity.this, "UUID y datos son obligatorios", Toast.LENGTH_SHORT).show();
+							Toast.makeText(MainActivity.this, R.string.msg_uuid_datos_obligatorios, Toast.LENGTH_SHORT).show();
 							return;
 						}
 						enviarComando("write", "params", uuid + "|" + datos);
 					}
 				})
-				.setNegativeButton("Cancelar", null)
+				.setNegativeButton(R.string.btn_cancelar, null)
 				.show();
 	}
 
@@ -694,7 +714,7 @@ public class MainActivity extends Activity {
 						enviarComando(cmd, clave, valores[which]);
 					}
 				})
-				.setNegativeButton("Cancelar", null)
+				.setNegativeButton(R.string.btn_cancelar, null)
 				.show();
 	}
 
@@ -714,35 +734,35 @@ public class MainActivity extends Activity {
 		new AlertDialog.Builder(this)
 				.setTitle(titulo)
 				.setView(caja)
-				.setPositiveButton("Enviar", new DialogInterface.OnClickListener() {
+				.setPositiveButton(R.string.btn_enviar, new DialogInterface.OnClickListener() {
 					@Override
 					public void onClick(DialogInterface dialog, int which) {
 						String v = e.getText().toString().trim();
 						if (v.length() == 0) {
-							Toast.makeText(MainActivity.this, "Valor vacio", Toast.LENGTH_SHORT).show();
+							Toast.makeText(MainActivity.this, R.string.msg_valor_vacio, Toast.LENGTH_SHORT).show();
 							return;
 						}
 						cb.ok(v);
 					}
 				})
-				.setNegativeButton("Cancelar", null)
+				.setNegativeButton(R.string.btn_cancelar, null)
 				.show();
 	}
 
 	private void confirmar(String mensaje, final Runnable alAceptar) {
 		new AlertDialog.Builder(this)
 				.setMessage(mensaje)
-				.setPositiveButton("Si", new DialogInterface.OnClickListener() {
+				.setPositiveButton(R.string.btn_si, new DialogInterface.OnClickListener() {
 					@Override public void onClick(DialogInterface dialog, int which) { alAceptar.run(); }
 				})
-				.setNegativeButton("No", null)
+				.setNegativeButton(R.string.btn_no, null)
 				.show();
 	}
 
 	private DeviceStore.BleDeviceConfig dispositivoActual() {
 		DeviceStore.BleDeviceConfig d = DeviceStore.getSelected(this);
 		if (d == null) {
-			Toast.makeText(this, "Pulsa 'Gestionar' para anadir un dispositivo", Toast.LENGTH_SHORT).show();
+			Toast.makeText(this, R.string.msg_pulsa_gestionar, Toast.LENGTH_SHORT).show();
 		}
 		return d;
 	}
@@ -753,7 +773,7 @@ public class MainActivity extends Activity {
 			if (d == null) return;
 			if (!permisosConcedidos()) {
 				pedirPermisos();
-				Toast.makeText(this, "Concede el permiso y repite la orden", Toast.LENGTH_LONG).show();
+				Toast.makeText(this, R.string.msg_concede_permiso_orden, Toast.LENGTH_LONG).show();
 				return;
 			}
 			BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
@@ -764,19 +784,20 @@ public class MainActivity extends Activity {
 				return;
 			}
 
-			LogStore.setResultado("Conectando por BLE con " + d.id + " (" + cmd + ")...");
+			LogStore.setResultado(getString(R.string.msg_conectando_ble, d.id, cmd));
 			refrescarResultado();
 
-			Intent intent = new Intent(this, BleReceiver.class);
-			intent.setAction(BleReceiver.ACTION_SEND);
-			intent.putExtra("id", d.id);
-			intent.putExtra("mac", d.mac);
-			intent.putExtra("mode", d.type);
-			intent.putExtra("cmd", cmd);
-			for (int i = 0; i + 1 < pares.length; i += 2) {
-				intent.putExtra(pares[i], pares[i + 1]);
+			BleDevice device = BleDevice.Factory.create(d);
+			if (device == null) {
+				Toast.makeText(this, R.string.info_error_dispositivo, Toast.LENGTH_SHORT).show();
+				return;
 			}
-			BleReceiver.ejecutarOrden(this, intent);
+
+			android.os.Bundle extras = new android.os.Bundle();
+			for (int i = 0; i + 1 < pares.length; i += 2) {
+				extras.putString(pares[i], pares[i + 1]);
+			}
+			device.sendCommand(this, cmd, extras);
 		} catch (Throwable e) {
 			mostrarError(e);
 		}
@@ -810,7 +831,7 @@ public class MainActivity extends Activity {
 			} else if (Build.VERSION.SDK_INT >= 23) {
 				requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION"}, 100);
 			} else {
-				Toast.makeText(this, "Permisos activos por defecto en esta version", Toast.LENGTH_SHORT).show();
+				Toast.makeText(this, R.string.msg_permisos_activos_defecto, Toast.LENGTH_SHORT).show();
 			}
 		} catch (Throwable e) {
 			mostrarError(e);
@@ -824,14 +845,14 @@ public class MainActivity extends Activity {
 	private void mostrarMenuGestionDispositivo() {
 		final DeviceStore.BleDeviceConfig actual = DeviceStore.getSelected(this);
 		String[] opciones = new String[]{
-				"+ Anadir nuevo dispositivo",
-				"Editar dispositivo actual",
-				"Eliminar dispositivo actual",
-				"Exportar dispositivos (archivo JSON)",
-				"Importar dispositivos (archivo JSON)"
+				getString(R.string.op_anadir_dispositivo),
+				getString(R.string.op_editar_dispositivo),
+				getString(R.string.op_eliminar_dispositivo),
+				getString(R.string.op_exportar_dispositivos),
+				getString(R.string.op_importar_dispositivos)
 		};
 		new AlertDialog.Builder(this)
-				.setTitle("Gestion de dispositivos")
+				.setTitle(R.string.titulo_gestion_dispositivos)
 				.setItems(opciones, new DialogInterface.OnClickListener() {
 					@Override
 					public void onClick(DialogInterface dialog, int which) {
@@ -839,10 +860,10 @@ public class MainActivity extends Activity {
 							mostrarDialogoDispositivo(null);
 						} else if (which == 1) {
 							if (actual != null) mostrarDialogoDispositivo(actual);
-							else Toast.makeText(MainActivity.this, "No hay dispositivo seleccionado", Toast.LENGTH_SHORT).show();
+							else Toast.makeText(MainActivity.this, R.string.msg_no_hay_seleccionado, Toast.LENGTH_SHORT).show();
 						} else if (which == 2) {
 							if (actual != null) {
-								confirmar("Eliminar el dispositivo '" + actual.id + "'?", new Runnable() {
+								confirmar(getString(R.string.msg_confirmar_eliminar, actual.id), new Runnable() {
 									@Override
 									public void run() {
 										DeviceStore.deleteDevice(MainActivity.this, actual.id);
@@ -858,22 +879,25 @@ public class MainActivity extends Activity {
 						}
 					}
 				})
-				.setNegativeButton("Cerrar", null)
+				.setNegativeButton(R.string.btn_cerrar, null)
 				.show();
 	}
 
 	private void mostrarDialogoDispositivo(final DeviceStore.BleDeviceConfig existente) {
 		View v = getLayoutInflater().inflate(R.layout.dialog_dispositivo, null);
-		final Spinner spnTipo = (Spinner) v.findViewById(R.id.spnTipoDispositivo);
-		final EditText eId = (EditText) v.findViewById(R.id.dlgId);
-		final EditText eMac = (EditText) v.findViewById(R.id.dlgMac);
-		final EditText eUser = (EditText) v.findViewById(R.id.dlgUser);
-		final EditText ePass = (EditText) v.findViewById(R.id.dlgPass);
+		final Spinner spnTipo = v.findViewById(R.id.spnTipoDispositivo);
+		final EditText eId = v.findViewById(R.id.dlgId);
+		final EditText eMac = v.findViewById(R.id.dlgMac);
+		final EditText eUser = v.findViewById(R.id.dlgUser);
+		final EditText ePass = v.findViewById(R.id.dlgPass);
 		final View layoutCreds = v.findViewById(R.id.layoutCredencialesShelly);
 
 		ArrayAdapter<String> adapterTipo = new ArrayAdapter<String>(this,
 				android.R.layout.simple_spinner_item,
-				new String[]{"Shelly (RPC sobre BLE)", "Generico BLE (GATT estandar)"});
+				new String[]{
+						getString(R.string.perfil_shelly),
+						getString(R.string.perfil_generico)
+				});
 		adapterTipo.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
 		spnTipo.setAdapter(adapterTipo);
 
@@ -903,11 +927,11 @@ public class MainActivity extends Activity {
 		}
 
 		AlertDialog.Builder b = new AlertDialog.Builder(this)
-				.setTitle(existente == null ? "Anadir dispositivo" : "Editar dispositivo")
+				.setTitle(existente == null ? R.string.titulo_anadir_dispositivo : R.string.titulo_editar_dispositivo)
 				.setView(v)
-				.setPositiveButton("Guardar", null)
-				.setNegativeButton("Cancelar", null);
-		if (existente != null) b.setNeutralButton("Eliminar", null);
+				.setPositiveButton(R.string.btn_guardar, null)
+				.setNegativeButton(R.string.btn_cancelar, null);
+		if (existente != null) b.setNeutralButton(R.string.btn_eliminar, null);
 
 		final AlertDialog d = b.create();
 		d.setOnShowListener(new DialogInterface.OnShowListener() {
@@ -921,7 +945,7 @@ public class MainActivity extends Activity {
 						String tipo = (spnTipo.getSelectedItemPosition() == 0)
 								? DeviceStore.TYPE_SHELLY : DeviceStore.TYPE_GENERIC;
 						if (id.length() == 0 || mac.length() == 0) {
-							Toast.makeText(MainActivity.this, "El ID y la MAC son obligatorios", Toast.LENGTH_SHORT).show();
+							Toast.makeText(MainActivity.this, R.string.msg_id_mac_obligatorios, Toast.LENGTH_SHORT).show();
 							return;
 						}
 						if (existente != null && !existente.id.equalsIgnoreCase(id)) {
@@ -940,7 +964,7 @@ public class MainActivity extends Activity {
 						@Override
 						public void onClick(View view) {
 							d.dismiss();
-							confirmar("Eliminar el dispositivo '" + existente.id + "'?", new Runnable() {
+							confirmar(getString(R.string.msg_confirmar_eliminar, existente.id), new Runnable() {
 								@Override
 								public void run() {
 									DeviceStore.deleteDevice(MainActivity.this, existente.id);
@@ -961,7 +985,7 @@ public class MainActivity extends Activity {
 		BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
 		BluetoothAdapter adapter = (bm != null) ? bm.getAdapter() : BluetoothAdapter.getDefaultAdapter();
 		if (adapter == null || !adapter.isEnabled()) {
-			Toast.makeText(this, "Activa el Bluetooth primero", Toast.LENGTH_SHORT).show();
+			Toast.makeText(this, R.string.msg_activa_bt_primero, Toast.LENGTH_SHORT).show();
 			return;
 		}
 		if (Build.VERSION.SDK_INT < 21) return;
@@ -974,7 +998,7 @@ public class MainActivity extends Activity {
 			public void onScanResult(int callbackType, ScanResult result) {
 				BluetoothDevice dev = result.getDevice();
 				if (dev == null || dev.getAddress() == null) return;
-				String nombre = "Sin nombre";
+				String nombre = getString(R.string.dispositivo_sin_nombre);
 				try {
 					if (dev.getName() != null && dev.getName().length() > 0) nombre = dev.getName();
 				} catch (SecurityException ignored) {}
@@ -985,9 +1009,9 @@ public class MainActivity extends Activity {
 
 		try {
 			scanner.startScan(cb);
-			Toast.makeText(this, "Escaneando BLE (3 seg)...", Toast.LENGTH_SHORT).show();
+			Toast.makeText(this, R.string.msg_escaneando_ble, Toast.LENGTH_SHORT).show();
 		} catch (SecurityException se) {
-			Toast.makeText(this, "Sin permiso de escaneo BLE", Toast.LENGTH_SHORT).show();
+			Toast.makeText(this, R.string.msg_sin_permiso_escaneo, Toast.LENGTH_SHORT).show();
 			return;
 		}
 
@@ -996,13 +1020,13 @@ public class MainActivity extends Activity {
 			public void run() {
 				try { scanner.stopScan(cb); } catch (Throwable ignored) {}
 				if (encontrados.isEmpty()) {
-					Toast.makeText(MainActivity.this, "No se encontraron dispositivos BLE", Toast.LENGTH_SHORT).show();
+					Toast.makeText(MainActivity.this, R.string.msg_no_encontrados_ble, Toast.LENGTH_SHORT).show();
 					return;
 				}
 				final List<String> macs = new ArrayList<String>(encontrados.keySet());
 				final String[] items = encontrados.values().toArray(new String[encontrados.size()]);
 				new AlertDialog.Builder(MainActivity.this)
-						.setTitle("Dispositivos encontrados")
+						.setTitle(R.string.titulo_dispositivos_encontrados)
 						.setItems(items, new DialogInterface.OnClickListener() {
 							@Override
 							public void onClick(DialogInterface d, int which) {
@@ -1013,7 +1037,7 @@ public class MainActivity extends Activity {
 								}
 							}
 						})
-						.setNegativeButton("Cancelar", null)
+						.setNegativeButton(R.string.btn_cancelar, null)
 						.show();
 			}
 		}, 3000);
@@ -1052,7 +1076,7 @@ public class MainActivity extends Activity {
 					@Override public void run() { enviarComando(c, p); }
 				}, 1500);
 			} else {
-				Toast.makeText(this, "Bluetooth sin activar: orden cancelada", Toast.LENGTH_LONG).show();
+				Toast.makeText(this, R.string.msg_bt_cancelado, Toast.LENGTH_LONG).show();
 			}
 			return;
 		}
@@ -1066,7 +1090,7 @@ public class MainActivity extends Activity {
 				os.close();
 				int n = DeviceStore.getAllDevices(this).size();
 				LogStore.anotar("Exportados " + n + " dispositivos");
-				Toast.makeText(this, n + " dispositivos exportados", Toast.LENGTH_LONG).show();
+				Toast.makeText(this, getString(R.string.msg_exportados, n), Toast.LENGTH_LONG).show();
 			} else if (requestCode == REQ_IMPORTAR) {
 				InputStream is = getContentResolver().openInputStream(uri);
 				ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -1076,12 +1100,12 @@ public class MainActivity extends Activity {
 				is.close();
 				int n = DeviceStore.importarJson(this, new String(bos.toByteArray(), "UTF-8"));
 				LogStore.anotar("Importados " + n + " dispositivos");
-				Toast.makeText(this, n + " dispositivos importados", Toast.LENGTH_LONG).show();
+				Toast.makeText(this, getString(R.string.msg_importados, n), Toast.LENGTH_LONG).show();
 				refrescarTodo();
 			}
 		} catch (Throwable e) {
 			LogStore.anotar("Error en exportar/importar: " + e);
-			Toast.makeText(this, "No se pudo completar: " + e.getMessage(), Toast.LENGTH_LONG).show();
+			Toast.makeText(this, getString(R.string.msg_error_completar, e.getMessage()), Toast.LENGTH_LONG).show();
 		}
 	}
 
@@ -1095,42 +1119,30 @@ public class MainActivity extends Activity {
 		root.setOrientation(LinearLayout.VERTICAL);
 		root.setPadding(24, 16, 24, 16);
 
-		agregarTarjetaAyuda(root, "1. Destino del Broadcast (Automagic)",
-				"\u00b7 Accion:  com.automagic.bleconnector.SEND\n"
-				+ "\u00b7 Paquete: " + getPackageName() + "\n"
-				+ "\u00b7 Clase:   com.automagic.bleconnector.BleReceiver");
+		agregarTarjetaAyuda(root, getString(R.string.ayuda_card1_tit),
+				getString(R.string.ayuda_card1_txt, getPackageName()));
 
-		agregarTarjetaAyuda(root, "2. Extras principales (tipo texto)",
-				"\u00b7 id / mac: identificador o MAC del dispositivo\n"
-				+ "\u00b7 mode:     shelly (por defecto) o generic\n"
-				+ "\u00b7 cmd:      orden a ejecutar (ver lista)\n"
-				+ "\u00b7 reply:    true para recibir respuesta en Automagic\n"
-				+ "\u00b7 reply_package: paquete de Automagic");
+		agregarTarjetaAyuda(root, getString(R.string.ayuda_card2_tit),
+				getString(R.string.ayuda_card2_txt));
 
-		agregarTarjetaAyuda(root, "3. Ordenes Shelly y Generico BLE",
-				"\u00b7 Control: on, off, toggle (opcional seconds=N)\n"
-				+ "\u00b7 Propiedades: power (consumo), kvs_get\n"
-				+ "\u00b7 Estado: status, info, wifi_status, sys_status, config\n"
-				+ "\u00b7 Ajustes: set_name, led_mode, led_brightness, auto_off, auto_on, initial_state, power_limit\n"
-				+ "\u00b7 Generico BLE: explore, read (params=UUID), write (params=UUID|HEX:0102 o TXT:hola)");
+		agregarTarjetaAyuda(root, getString(R.string.ayuda_card3_tit),
+				getString(R.string.ayuda_card3_txt));
 
-		agregarTarjetaAyuda(root, "4. Monitor en segundo plano",
-				"\u00b7 Iniciar: com.automagic.bleconnector.START_MONITOR\n"
-				+ "\u00b7 Detener: com.automagic.bleconnector.STOP_MONITOR");
+		agregarTarjetaAyuda(root, getString(R.string.ayuda_card4_tit),
+				getString(R.string.ayuda_card4_txt));
 
-		agregarTarjetaAyuda(root, "5. Respuesta (com.automagic.bleconnector.RESULT)",
-				"\u00b7 Devuelve: ok (boolean), text (legible), result (JSON)\n"
-				+ "\u00b7 Variables directas: r_apower, r_voltage, r_current, r_output, r_energy_wh, r_temp_c");
+		agregarTarjetaAyuda(root, getString(R.string.ayuda_card5_tit),
+				getString(R.string.ayuda_card5_txt));
 
 		sv.addView(root);
 		new AlertDialog.Builder(this)
-				.setTitle("Guia de Integracion (Automagic)")
+				.setTitle(R.string.titulo_guia_integracion)
 				.setView(sv)
-				.setPositiveButton("Cerrar", null)
-				.setNeutralButton("Copiar texto completo", new DialogInterface.OnClickListener() {
+				.setPositiveButton(R.string.btn_cerrar, null)
+				.setNeutralButton(R.string.btn_copiar_guia, new DialogInterface.OnClickListener() {
 					@Override
 					public void onClick(DialogInterface dialog, int which) {
-						copiarAlPortapapeles("ayuda", ShellyCommands.AYUDA, "Guia copiada al portapapeles");
+						copiarAlPortapapeles("ayuda", ShellyCommands.AYUDA, getString(R.string.msg_guia_copiada));
 					}
 				})
 				.show();
@@ -1139,7 +1151,7 @@ public class MainActivity extends Activity {
 	private void agregarTarjetaAyuda(LinearLayout parent, String titulo, String cuerpo) {
 		LinearLayout card = new LinearLayout(this);
 		card.setOrientation(LinearLayout.VERTICAL);
-		card.setBackgroundColor(Color.parseColor("#F5F7F9"));
+		card.setBackgroundColor(getResources().getColor(R.color.fondo_tarjeta));
 		card.setPadding(20, 14, 20, 14);
 		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
 				LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -1150,13 +1162,13 @@ public class MainActivity extends Activity {
 		tvTit.setText(titulo);
 		tvTit.setTextSize(14f);
 		tvTit.setTypeface(null, Typeface.BOLD);
-		tvTit.setTextColor(Color.parseColor("#1565C0"));
+		tvTit.setTextColor(getResources().getColor(R.color.color_primario));
 		card.addView(tvTit);
 
 		TextView tvCuerpo = new TextView(this);
 		tvCuerpo.setText(cuerpo);
 		tvCuerpo.setTextSize(12.5f);
-		tvCuerpo.setTextColor(Color.parseColor("#263238"));
+		tvCuerpo.setTextColor(getResources().getColor(R.color.texto_tarjeta));
 		tvCuerpo.setPadding(0, 6, 0, 0);
 		tvCuerpo.setTextIsSelectable(true);
 		card.addView(tvCuerpo);

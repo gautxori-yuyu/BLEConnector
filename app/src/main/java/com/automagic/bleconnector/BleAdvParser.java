@@ -2,6 +2,8 @@ package com.automagic.bleconnector;
 
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
+import android.content.Context;
+import android.os.Build;
 import android.os.ParcelUuid;
 import android.util.SparseArray;
 
@@ -9,71 +11,58 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Decodificador unificado de anuncios BLE (Push / Baliza):
- * 1. Protocolo propio Shelly con firma 'XM' (0x0BA9 + 'XM' + idEvento + estado).
- * 2. Perfiles estandar BLE (Bateria 0x180F, Sensores 0x181A, BTHome 0xFCD2)
- *    y cambios en Manufacturer Data para dispositivos genericos.
+ * Adaptador de anuncios BLE hacia NormalizedBleMessage.
+ * - Push v2 Shelly ("XP", 21 bytes, big-endian).
+ * - Soporte parcial BTHome v2 (básico, ampliable).
+ * - Batería 0x180F, sensores ambientales 0x181A y Manufacturer Data genérico.
  */
 public final class BleAdvParser {
 
     private static final int SHELLY_MFG_ID = 0x0BA9;
+
+    private static final int FLAG_POWER     = 1;
+    private static final int FLAG_VOLTAGE   = 2;
+    private static final int FLAG_CURRENT   = 4;
+    private static final int FLAG_TIMESTAMP = 8;
+
     private static final String UUID_BTHOME_V2   = "0000fcd2-0000-1000-8000-00805f9b34fb";
     private static final String UUID_BATTERY     = "0000180f-0000-1000-8000-00805f9b34fb";
     private static final String UUID_ENV_SENSING = "0000181a-0000-1000-8000-00805f9b34fb";
 
-    private static final String[] TEXTOS_ESTADO_XM = {
-            "Enchufe encendido, sin carga detectada",
-            "Cargando Xiaomi",
-            "Carga finalizada (corte programado)",
-            "Ejecutando corte de 15s",
-            "Manta / dispositivo de pulsos activo",
-            "Enchufe APAGADO"
+    private static final int[] RES_ESTADOS_BASE_SHELLY = {
+            R.string.st_shelly_0,   // 0 INACTIVO
+            R.string.st_shelly_1,   // 1 APAGADO
+            R.string.st_shelly_2,   // 2 ESPERA_CORTE
+            R.string.st_shelly_3,   // 3 CORTE_ACTIVO
+            R.string.st_shelly_4    // 4 DESCONOCIDO
     };
+
+    /** Resuelve nombres de códigos de estado >= 5 (perfiles aprendidos). */
+    public interface StateResolver {
+        String resolveStateName(String mac, int stateCode);
+    }
 
     private BleAdvParser() {}
 
-    public static final class EventoPush {
-        public final int idEvento;           // ID secuencial para deduplicar repeticiones (0 si no aplica)
-        public final String firmaEstado;     // Clave unica de estado para agrupar tramos
-        public final String estadoLegible;   // Texto limpio y comprensible para el usuario
-        public final Double valorNumerico;   // Metrica opcional para graficas futuras (W, %, C)
-        public final String unidad;          // "W", "%", "C", ""
-        public final String detalleTecnico;  // Linea tecnica exclusiva para el Log
-
-        public EventoPush(int idEvento, String firmaEstado, String estadoLegible,
-                          Double valorNumerico, String unidad, String detalleTecnico) {
-            this.idEvento = idEvento;
-            this.firmaEstado = firmaEstado;
-            this.estadoLegible = estadoLegible;
-            this.valorNumerico = valorNumerico;
-            this.unidad = (unidad != null) ? unidad : "";
-            this.detalleTecnico = (detalleTecnico != null) ? detalleTecnico : "";
+    public static NormalizedBleMessage parse(Context ctx, ScanResult result, BleDevice device, StateResolver resolver) {
+        if (ctx == null || result == null || result.getScanRecord() == null || result.getDevice() == null) {
+            return null;
         }
-    }
 
-    /**
-     * Analiza un ScanResult BLE y devuelve un EventoPush estructurado,
-     * o null si el paquete no contiene datos de estado relevantes.
-     */
-    public static EventoPush parsear(ScanResult result, DeviceStore.BleDeviceConfig dev) {
-        if (result == null || result.getScanRecord() == null) return null;
         ScanRecord rec = result.getScanRecord();
+        String mac = result.getDevice().getAddress().toUpperCase(Locale.US);
+        String devId = (device != null) ? device.getId() : mac;
+        long wallMs = System.currentTimeMillis();
+        long monoNanos = (Build.VERSION.SDK_INT >= 17) ? result.getTimestampNanos() : 0L;
+        int rssi = result.getRssi();
 
-        // 1. Prioridad: Firma 'XM' del script Shelly (Manufacturer Data 0x0BA9 o anuncio crudo)
-        int[] xm = leerEventoShellyXm(rec);
-        if (xm != null) {
-            int idEvento = xm[0];
-            int estado = xm[1];
-            if (idEvento == 0) return null;
-
-            String texto = (estado >= 0 && estado < TEXTOS_ESTADO_XM.length)
-                    ? TEXTOS_ESTADO_XM[estado]
-                    : ("Estado activo (cod. " + estado + ")");
-            return new EventoPush(idEvento, "XM_" + estado, texto, null, "",
-                    "XM #" + idEvento + " estado=" + estado);
+        // 1. Shelly Push v2 ("XP")
+        byte[] xp = extraerPayloadXp(rec);
+        if (xp != null) {
+            return parsearPushV2(ctx, xp, devId, mac, wallMs, monoNanos, rssi, resolver);
         }
 
-        // 2. Servicios BLE estandar (Bateria, Sensores ambientales, BTHome)
+        // 2. Servicios BLE estándar (Batería 0x180F, Sensores ambientales 0x181A) + BTHome
         Map<ParcelUuid, byte[]> serviceData = rec.getServiceData();
         if (serviceData != null) {
             for (Map.Entry<ParcelUuid, byte[]> entry : serviceData.entrySet()) {
@@ -83,103 +72,226 @@ public final class BleAdvParser {
 
                 if (UUID_BATTERY.equals(uuid) && data.length >= 1) {
                     int bat = data[0] & 0xFF;
-                    return new EventoPush(-1, "BAT_" + bat, "Bateria al " + bat + "%",
-                            Double.valueOf(bat), "%", "Service 0x180F=" + bat + "%");
+                    return new NormalizedBleMessage.Builder()
+                            .device(devId, mac)
+                            .protocol(1, NormalizedBleMessage.MessageType.SAMPLE)
+                            .timestamps(0L, wallMs, monoNanos)
+                            .state(-1, "BAT_" + bat, ctx.getString(R.string.st_ble_bateria, bat), null)
+                            .radio(0, rssi)
+                            .addMeasurement("battery_pct", bat)
+                            .rawDetail("Service 0x180F=" + bat + "%")
+                            .build();
                 }
+
                 if (UUID_ENV_SENSING.equals(uuid) && data.length >= 2) {
                     int rawTemp = ((data[1] & 0xFF) << 8) | (data[0] & 0xFF);
                     if ((rawTemp & 0x8000) != 0) rawTemp -= 0x10000;
                     double tempC = rawTemp / 100.0;
-                    return new EventoPush(-1, "TEMP_" + Math.round(tempC * 10),
-                            String.format(Locale.getDefault(), "Temperatura: %.1f °C", tempC),
-                            Double.valueOf(tempC), "°C", "Service 0x181A raw=" + rawTemp);
+                    String label = ctx.getString(R.string.st_ble_temperatura, tempC);
+                    return new NormalizedBleMessage.Builder()
+                            .device(devId, mac)
+                            .protocol(1, NormalizedBleMessage.MessageType.SAMPLE)
+                            .timestamps(0L, wallMs, monoNanos)
+                            .state(-1, "TEMP_" + Math.round(tempC * 10), label, null)
+                            .radio(0, rssi)
+                            .addMeasurement("temp_c", tempC)
+                            .rawDetail("Service 0x181A raw=" + rawTemp)
+                            .build();
                 }
+
                 if (UUID_BTHOME_V2.equals(uuid) && data.length >= 2) {
-                    return parsearBTHome(data);
+                    NormalizedBleMessage bth = parsearBTHome(ctx, data, devId, mac, wallMs, monoNanos, rssi);
+                    if (bth != null) return bth;
                 }
             }
         }
 
-        // 3. Dispositivo Generico BLE: cambios en Manufacturer Data (solo si no es Shelly)
-        if (dev != null && !dev.isShelly()) {
+        // 3. Manufacturer Data genérico (solo si el dispositivo no es Shelly RPC)
+        if (device != null && !device.hasCapability(BleDevice.Capability.SHELLY_RPC)) {
             SparseArray<byte[]> mfg = rec.getManufacturerSpecificData();
             if (mfg != null && mfg.size() > 0) {
                 int companyId = mfg.keyAt(0);
                 byte[] payload = mfg.valueAt(0);
                 String hex = bytesAHexCompacto(payload);
-                String firma = String.format(Locale.US, "MFG_%04X_%s", companyId, hex);
-                return new EventoPush(-1, firma, "Senal activa (trama " + hex + ")", null, "",
-                        String.format(Locale.US, "MfgID=0x%04X data=%s rssi=%d", companyId, hex, result.getRssi()));
+                String key = String.format(Locale.US, "MFG_%04X_%s", companyId, hex);
+                return new NormalizedBleMessage.Builder()
+                        .device(devId, mac)
+                        .protocol(1, NormalizedBleMessage.MessageType.EVENT)
+                        .timestamps(0L, wallMs, monoNanos)
+                        .state(-1, key, ctx.getString(R.string.st_ble_senal_activa, hex), null)
+                        .radio(0, rssi)
+                        .rawDetail(String.format(Locale.US, "MfgID=0x%04X data=%s rssi=%d", companyId, hex, rssi))
+                        .build();
             }
         }
 
         return null;
     }
 
-    private static int[] leerEventoShellyXm(ScanRecord rec) {
+    private static byte[] extraerPayloadXp(ScanRecord rec) {
         byte[] data = rec.getManufacturerSpecificData(SHELLY_MFG_ID);
-        if (data != null && data.length >= 5) {
-            for (int i = 0; i <= data.length - 5; i++) {
-                if (data[i] == 0x58 && data[i + 1] == 0x4D) {
-                    int idEvento = ((data[i + 2] & 0xFF) << 8) | (data[i + 3] & 0xFF);
-                    int estado = data[i + 4] & 0xFF;
-                    return new int[]{idEvento, estado};
+        if (data != null && data.length >= 21) {
+            for (int i = 0; i <= data.length - 21; i++) {
+                if (data[i] == 0x58 && data[i + 1] == 0x50 && (data[i + 2] & 0xFF) == 2) {
+                    byte[] slice = new byte[21];
+                    System.arraycopy(data, i, slice, 0, 21);
+                    return slice;
                 }
             }
         }
+        // Respaldo sobre bytes crudos del advertising
         byte[] raw = rec.getBytes();
-        if (raw != null && raw.length >= 7) {
-            for (int i = 0; i <= raw.length - 7; i++) {
+        if (raw != null && raw.length >= 23) {
+            for (int i = 0; i <= raw.length - 23; i++) {
                 if ((raw[i] & 0xFF) == 0xA9 && (raw[i + 1] & 0xFF) == 0x0B
-                        && raw[i + 2] == 0x58 && raw[i + 3] == 0x4D) {
-                    int idEvento = ((raw[i + 4] & 0xFF) << 8) | (raw[i + 5] & 0xFF);
-                    int estado = raw[i + 6] & 0xFF;
-                    return new int[]{idEvento, estado};
+                        && raw[i + 2] == 0x58 && raw[i + 3] == 0x50
+                        && (raw[i + 4] & 0xFF) == 2) {
+                    byte[] slice = new byte[21];
+                    System.arraycopy(raw, i + 2, slice, 0, 21);
+                    return slice;
                 }
             }
         }
         return null;
+    }
+
+    private static NormalizedBleMessage parsearPushV2(Context ctx, byte[] d, String devId, String mac,
+                                                      long wallMs, long monoNanos, int rssi,
+                                                      StateResolver resolver) {
+        int version = d[2] & 0xFF;
+        int tipoRaw = d[3] & 0xFF;
+        NormalizedBleMessage.MessageType msgType = mapearTipoMensaje(tipoRaw);
+
+        int sesion = readUint16BE(d, 4);
+        int secuencia = readUint16BE(d, 6);
+        long unixSrc = readUint32BE(d, 8);
+        int estadoCod = d[12] & 0xFF;
+        boolean releOn = (d[13] & 0xFF) == 1;
+        int flags = d[14] & 0xFF;
+
+        int rawW = readUint16BE(d, 15);
+        int rawV = readUint16BE(d, 17);
+        int rawA = readUint16BE(d, 19);
+
+        if ((flags & FLAG_TIMESTAMP) == 0) {
+            unixSrc = 0L;
+        }
+
+        String nombreEstado = resolverNombreEstado(ctx, mac, estadoCod, resolver);
+        NormalizedBleMessage.Builder b = new NormalizedBleMessage.Builder()
+                .device(devId, mac)
+                .protocol(version, msgType)
+                .sequenceInfo(sesion, secuencia)
+                .timestamps(unixSrc, wallMs, monoNanos)
+                .state(estadoCod, "SHELLY_ST_" + estadoCod, nombreEstado, releOn)
+                .radio(flags, rssi);
+
+        StringBuilder detalle = new StringBuilder();
+        detalle.append("XP v").append(version)
+                .append(" ").append(msgType.name())
+                .append(" ses=").append(sesion)
+                .append(" seq=").append(secuencia)
+                .append(" st=").append(estadoCod).append(" (").append(nombreEstado).append(")")
+                .append(" rele=").append(releOn ? "ON" : "OFF");
+
+        if ((flags & FLAG_POWER) != 0 && rawW != 0xFFFF) {
+            double w = rawW / 10.0;
+            b.addMeasurement("power_w", w);
+            detalle.append(String.format(Locale.US, " %.1fW", w));
+        }
+        if ((flags & FLAG_VOLTAGE) != 0 && rawV != 0xFFFF) {
+            double v = rawV / 10.0;
+            b.addMeasurement("voltage_v", v);
+            detalle.append(String.format(Locale.US, " %.1fV", v));
+        }
+        if ((flags & FLAG_CURRENT) != 0 && rawA != 0xFFFF) {
+            double a = rawA / 1000.0;
+            b.addMeasurement("current_a", a);
+            detalle.append(String.format(Locale.US, " %.3fA", a));
+        }
+
+        b.rawDetail(detalle.toString());
+        return b.build();
     }
 
     /**
-     * Decodifica el formato BTHome v2 emitido por el script/baliza del Shelly.
-     * Extrae el codigo de estado (objetos 0x00 / 0x01 / 0x3A / 0x2D) y potencia si viene incluida (0x0B).
+     * Soporte parcial BTHome v2.
+     * Extrae packet-id, estado binario/evento y potencia si están presentes.
+     * Puede ampliarse en el futuro con más object IDs.
      */
-    private static EventoPush parsearBTHome(byte[] data) {
+    private static NormalizedBleMessage parsearBTHome(Context ctx, byte[] data, String devId, String mac,
+                                                      long wallMs, long monoNanos, int rssi) {
         int idPaquete = -1;
         int codigoEstado = -1;
         Double potenciaW = null;
-        int idx = 1; // byte 0 es info BTHome (0x40 / 0x44)
+        int idx = 1; // byte 0 = info BTHome
         while (idx < data.length) {
             int objId = data[idx++] & 0xFF;
             if (objId == 0x00 && idx < data.length) {
-                // Packet ID (1 byte)
                 idPaquete = data[idx++] & 0xFF;
             } else if ((objId == 0x01 || objId == 0x2D || objId == 0x3A) && idx < data.length) {
-                // Estado binario / evento / estado codificado (1 byte)
                 codigoEstado = data[idx++] & 0xFF;
             } else if (objId == 0x0B && idx + 2 < data.length) {
-                // Potencia en BTHome v2 (uint24, factor 0.01 W)
                 int rawP = (data[idx] & 0xFF)
                         | ((data[idx + 1] & 0xFF) << 8)
                         | ((data[idx + 2] & 0xFF) << 16);
                 idx += 3;
                 potenciaW = rawP * 0.01;
             } else if (objId == 0x0C && idx + 1 < data.length) {
-                // Tension (uint16, factor 0.001 V) -> saltar 2 bytes
-                idx += 2;
+                idx += 2; // tensión, se salta
             } else {
-                // Objeto desconocido: salimos para evitar desalineacion
                 break;
             }
         }
         if (codigoEstado == -1 && potenciaW == null) return null;
-        String desc = (codigoEstado == 0) ? "Apagado" : "Encendido";
+
+        String desc = ctx.getString(codigoEstado == 0 ? R.string.st_ble_apagado : R.string.st_ble_encendido);
         if (potenciaW != null && potenciaW > 0.5) {
             desc += String.format(Locale.getDefault(), " (%.1f W)", potenciaW);
         }
-        return new EventoPush(idPaquete, "BTHOME_" + codigoEstado, desc,
-                potenciaW, potenciaW != null ? "W" : "", "BTHome pkt=#" + idPaquete);
+
+        NormalizedBleMessage.Builder b = new NormalizedBleMessage.Builder()
+                .device(devId, mac)
+                .protocol(1, NormalizedBleMessage.MessageType.SAMPLE)
+                .timestamps(0L, wallMs, monoNanos)
+                .state(codigoEstado, "BTHOME_" + codigoEstado, desc, codigoEstado != 0)
+                .radio(0, rssi)
+                .rawDetail("BTHome pkt=#" + idPaquete);
+
+        if (potenciaW != null) b.addMeasurement("power_w", potenciaW);
+        return b.build();
+    }
+
+    private static String resolverNombreEstado(Context ctx, String mac, int codigo, StateResolver resolver) {
+        if (codigo >= 0 && codigo < RES_ESTADOS_BASE_SHELLY.length) {
+            return ctx.getString(RES_ESTADOS_BASE_SHELLY[codigo]);
+        }
+        if (resolver != null) {
+            String resuelto = resolver.resolveStateName(mac, codigo);
+            if (resuelto != null && resuelto.length() > 0) return resuelto;
+        }
+        return ctx.getString(R.string.st_shelly_perfil, codigo);
+    }
+
+    private static NormalizedBleMessage.MessageType mapearTipoMensaje(int t) {
+        switch (t) {
+            case 0: return NormalizedBleMessage.MessageType.STARTUP;
+            case 1: return NormalizedBleMessage.MessageType.EVENT;
+            case 2: return NormalizedBleMessage.MessageType.SAMPLE;
+            case 3: return NormalizedBleMessage.MessageType.HEARTBEAT;
+            default: return NormalizedBleMessage.MessageType.UNKNOWN;
+        }
+    }
+
+    private static int readUint16BE(byte[] b, int offset) {
+        return ((b[offset] & 0xFF) << 8) | (b[offset + 1] & 0xFF);
+    }
+
+    private static long readUint32BE(byte[] b, int offset) {
+        return ((long) (b[offset] & 0xFF) << 24)
+                | ((long) (b[offset + 1] & 0xFF) << 16)
+                | ((long) (b[offset + 2] & 0xFF) << 8)
+                | ((long) (b[offset + 3] & 0xFF));
     }
 
     private static String bytesAHexCompacto(byte[] bytes) {

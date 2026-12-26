@@ -1,12 +1,16 @@
 package com.automagic.bleconnector;
 
 import android.app.Application;
+import android.content.Context;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileWriter;
 import java.io.PrintWriter;
 
 public class BleApp extends Application {
+
+    private static final String CRASH_FILE = "crash.txt";
 
     @Override
     public void onCreate() {
@@ -23,20 +27,40 @@ public class BleApp extends Application {
         });
     }
 
-    public static void guardar(android.content.Context c, Throwable e) {
-        try {
-            FileWriter w = new FileWriter(new File(c.getFilesDir(), "crash.txt"), false);
-            e.printStackTrace(new PrintWriter(w));
-            w.close();
-        } catch (Throwable ignored) {
+    public static void guardar(Context c, Throwable e) {
+        if (c == null || e == null) return;
+        escribirEnArchivo(new File(c.getFilesDir(), CRASH_FILE), e);
+        File extDir = c.getExternalFilesDir(null);
+        if (extDir != null) {
+            escribirEnArchivo(new File(extDir, CRASH_FILE), e);
         }
     }
 
-    public static String leer(android.content.Context c) {
+    private static void escribirEnArchivo(File f, Throwable e) {
         try {
-            File f = new File(c.getFilesDir(), "crash.txt");
-            if (!f.exists()) return null;
-            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            FileWriter w = new FileWriter(f, false);
+            e.printStackTrace(new PrintWriter(w));
+            w.flush();
+            w.close();
+        } catch (Throwable ignored) {}
+    }
+
+    public static String leer(Context c) {
+        if (c == null) return null;
+        String contenido = leerDeArchivo(new File(c.getFilesDir(), CRASH_FILE));
+        if (contenido != null) return contenido;
+
+        File extDir = c.getExternalFilesDir(null);
+        if (extDir != null) {
+            return leerDeArchivo(new File(extDir, CRASH_FILE));
+        }
+        return null;
+    }
+
+    private static String leerDeArchivo(File f) {
+        try {
+            if (!f.exists() || f.length() == 0) return null;
+            FileInputStream in = new FileInputStream(f);
             byte[] buf = new byte[(int) f.length()];
             int n = in.read(buf);
             in.close();
@@ -47,10 +71,12 @@ public class BleApp extends Application {
         }
     }
 
-    public static void borrar(android.content.Context c) {
+    public static void borrar(Context c) {
+        if (c == null) return;
+        try { new File(c.getFilesDir(), CRASH_FILE).delete(); } catch (Throwable ignored) {}
         try {
-            new File(c.getFilesDir(), "crash.txt").delete();
-        } catch (Throwable ignored) {
-        }
+            File extDir = c.getExternalFilesDir(null);
+            if (extDir != null) new File(extDir, CRASH_FILE).delete();
+        } catch (Throwable ignored) {}
     }
 }

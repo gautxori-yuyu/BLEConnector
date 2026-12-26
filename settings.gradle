@@ -6,5 +6,5 @@
 rootProject.name = "BLEConnector"
 
 // Lista de módulos que AIDE+ debe compilar.
-// ':app' apunta a la carpeta 'app/' que contiene tu aplicación principal.
-include ':app'
+// 'app' apunta a la carpeta 'app/' que contiene tu aplicación principal.
+include 'app'

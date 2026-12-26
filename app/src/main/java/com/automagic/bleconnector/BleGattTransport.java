@@ -11,17 +11,17 @@ import android.os.Build;
 import java.lang.reflect.Method;
 
 /**
- * Capa generica de transporte BLE sobre Android GATT.
- * Gestiona ciclo de vida de conexion, negociacion de MTU, emparejamiento,
- * temporizadores centralizados y escritura de bytes (incluyendo Android 13+).
- * Delega la logica especifica de cada protocolo a ShellyGattSession o GenericGattProtocol.
+ * Capa genérica de transporte BLE sobre Android GATT.
+ * Gestiona ciclo de vida de conexión, negociación de MTU, emparejamiento,
+ * temporizadores centralizados y escritura de bytes.
+ * Delega la lógica específica de protocolo en GattProtocolHandler.
  */
 public final class BleGattTransport {
 
     private BleGattTransport() {}
 
     // =========================================================================
-    // GESTION CENTRALIZADA DE TEMPORIZADORES
+    // GESTIÓN CENTRALIZADA DE TEMPORIZADORES
     // =========================================================================
 
     static void programarTarea(final BleReceiver.Sesion s, long retrasoMs, final Runnable accion) {
@@ -48,7 +48,7 @@ public final class BleGattTransport {
     }
 
     // =========================================================================
-    // CALLBACK UNICO DEL SISTEMA BLUETOOTH GATT
+    // CALLBACK ÚNICO DEL SISTEMA BLUETOOTH GATT
     // =========================================================================
 
     static final BluetoothGattCallback CALLBACK = new BluetoothGattCallback() {
@@ -58,7 +58,7 @@ public final class BleGattTransport {
             BleReceiver.Sesion s = BleReceiver.sesion;
             if (s == null || (s.gatt != null && s.gatt != gatt)) return;
 
-            BleReceiver.trazar(s.ctx, "Conexion status=" + status + " estado=" + newState, false);
+            BleReceiver.trazar(s.ctx, "Conexión status=" + status + " estado=" + newState, false);
 
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 s.conectada = true;
@@ -79,16 +79,16 @@ public final class BleGattTransport {
                     if (s.avisoVinculo) {
                         BleReceiver.trazar(s.ctx, "Cierre al renovar el emparejamiento (status=" + status + ")", false);
                     } else {
-                        BleReceiver.trazar(s.ctx, "Conexion cerrada status=" + status + " estado=" + newState, false);
+                        BleReceiver.trazar(s.ctx, "Conexión cerrada status=" + status + " estado=" + newState, false);
                         BleReceiver.fallarTodo(s, status == 19
-                                ? "El dispositivo ha cortado la conexion. Si acabas de actualizarlo, olvida el emparejamiento en Ajustes > Bluetooth y pulsa otra vez."
-                                : "Se ha perdido la conexion BLE. Pulsa otra vez.");
+                                ? "El dispositivo ha cortado la conexión. Si acabas de actualizarlo, olvida el emparejamiento en Ajustes > Bluetooth y pulsa otra vez."
+                                : "Se ha perdido la conexión BLE. Pulsa otra vez.");
                     }
                 } else {
                     s.ocupada = false;
                 }
             } else if (status != BluetoothGatt.GATT_SUCCESS) {
-                BleReceiver.trazar(s.ctx, "Error de conexion GATT status=" + status, false);
+                BleReceiver.trazar(s.ctx, "Error de conexión GATT status=" + status, false);
                 BleReceiver.fallarTodo(s, "No he podido conectar con el dispositivo BLE (status " + status + ").");
             }
         }
@@ -96,7 +96,7 @@ public final class BleGattTransport {
         @Override
         public void onServicesDiscovered(final BluetoothGatt gatt, int status) {
             final BleReceiver.Sesion s = BleReceiver.sesion;
-            if (s == null || s.gatt != gatt) return;
+            if (s == null || s.gatt != gatt || s.handler == null) return;
 
             BleReceiver.trazar(s.ctx, "onServicesDiscovered: status=" + status, false);
 
@@ -105,8 +105,7 @@ public final class BleGattTransport {
                 return;
             }
 
-            if (esModoShelly(s) && gatt.getService(BleReceiver.SHELLY_SERVICE) == null) {
-                BleReceiver.fallarTodo(s, "No se encuentra el servicio RPC de Shelly en este dispositivo.");
+            if (!s.handler.validateServices(gatt, s)) {
                 return;
             }
 
@@ -119,13 +118,13 @@ public final class BleGattTransport {
 
             try {
                 int bond = gatt.getDevice().getBondState();
-                BleReceiver.trazar(s.ctx, "Vinculo=" + bond + " (12=vinculado)", false);
+                BleReceiver.trazar(s.ctx, "Vínculo=" + bond + " (12=vinculado)", false);
 
-                if (esModoShelly(s) && BleReceiver.FORZAR_EMPAREJAMIENTO && bond != BluetoothDevice.BOND_BONDED) {
+                if (s.handler.requiresBonding() && bond != BluetoothDevice.BOND_BONDED) {
                     BleReceiver.emparejar(s.ctx, gatt.getDevice(), new Runnable() {
                         @Override
                         public void run() {
-                            programarTarea(s, 500, pasoPedirMtu);
+                            programarTarea(s, s.handler.getStabilizationDelayMs(), pasoPedirMtu);
                         }
                     });
                     return;
@@ -135,8 +134,7 @@ public final class BleGattTransport {
                 return;
             }
 
-            int esperaEstabilizacion = esModoShelly(s) ? 500 : 150;
-            programarTarea(s, esperaEstabilizacion, pasoPedirMtu);
+            programarTarea(s, s.handler.getStabilizationDelayMs(), pasoPedirMtu);
         }
 
         @Override
@@ -153,48 +151,34 @@ public final class BleGattTransport {
         @Override
         public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor, int status) {
             BleReceiver.Sesion s = BleReceiver.sesion;
-            if (s == null || s.gatt != gatt) return;
-            if (esModoShelly(s)) {
-                ShellyGattSession.onDescriptorWrite(gatt, s, status);
-            }
+            if (s == null || s.gatt != gatt || s.handler == null) return;
+            s.handler.onDescriptorWrite(gatt, s, status);
         }
 
         @Override
         public void onCharacteristicWrite(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
             BleReceiver.Sesion s = BleReceiver.sesion;
-            if (s == null || s.gatt != gatt) return;
-            if (esModoShelly(s)) {
-                ShellyGattSession.onCharacteristicWrite(gatt, s, characteristic, status);
-            } else {
-                GenericGattProtocol.onCharacteristicWrite(gatt, s, characteristic, status);
-            }
+            if (s == null || s.gatt != gatt || s.handler == null) return;
+            s.handler.onCharacteristicWrite(gatt, s, characteristic, status);
         }
 
         @Override
         public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
             BleReceiver.Sesion s = BleReceiver.sesion;
-            if (s == null || s.gatt != gatt || s.respuestaLista) return;
-            if (esModoShelly(s)) {
-                ShellyGattSession.onCharacteristicChanged(s, characteristic);
-            } else {
-                GenericGattProtocol.onCharacteristicChanged(s, characteristic);
-            }
+            if (s == null || s.gatt != gatt || s.respuestaLista || s.handler == null) return;
+            s.handler.onCharacteristicChanged(s, characteristic);
         }
 
         @Override
         public void onCharacteristicRead(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
             BleReceiver.Sesion s = BleReceiver.sesion;
-            if (s == null || s.gatt != gatt || s.respuestaLista) return;
-            if (esModoShelly(s)) {
-                ShellyGattSession.onCharacteristicRead(gatt, s, characteristic, status);
-            } else {
-                GenericGattProtocol.onCharacteristicRead(s, characteristic, status);
-            }
+            if (s == null || s.gatt != gatt || s.respuestaLista || s.handler == null) return;
+            s.handler.onCharacteristicRead(gatt, s, characteristic, status);
         }
     };
 
     // =========================================================================
-    // NEGOCIACION MTU Y ENRUTAMIENTO DE PROTOCOLO
+    // NEGOCIACIÓN MTU Y ENRUTAMIENTO DE PROTOCOLO
     // =========================================================================
 
     private static void pedirMtu(final BluetoothGatt gatt, final BleReceiver.Sesion s) {
@@ -217,39 +201,32 @@ public final class BleGattTransport {
     }
 
     private static void despacharInicioProtocolo(BluetoothGatt gatt, BleReceiver.Sesion s) {
-        if (BleReceiver.sesion != s || !s.conectada) return;
-        if (esModoShelly(s)) {
-            ShellyGattSession.iniciarProtocolo(gatt, s);
-        } else {
-            GenericGattProtocol.iniciarProtocolo(gatt, s);
-        }
-    }
-
-    static boolean esModoShelly(BleReceiver.Sesion s) {
-        return s != null && (s.mode == null || "shelly".equalsIgnoreCase(s.mode));
+        if (BleReceiver.sesion != s || !s.conectada || s.handler == null) return;
+        s.handler.onTransportReady(gatt, s);
     }
 
     // =========================================================================
     // UTILIDADES DE ESCRITURA GATT REUTILIZABLES
-	// =========================================================================
-	static boolean escribirBytes(BluetoothGatt gatt, BluetoothGattCharacteristic ch, byte[] value, int tipoForzado) {
-		byte[] copia = new byte[value.length];
-		System.arraycopy(value, 0, copia, 0, value.length);
-		int tipo = (tipoForzado != 0) ? tipoForzado : detectarTipoEscritura(ch);
-		ch.setWriteType(tipo);
-		if (Build.VERSION.SDK_INT >= 33) {
-			try {
-				Method m = BluetoothGatt.class.getMethod("writeCharacteristic",
-						BluetoothGattCharacteristic.class, byte[].class, int.class);
-				Object r = m.invoke(gatt, ch, copia, Integer.valueOf(tipo));
-				if (r instanceof Integer) {
-					return ((Integer) r).intValue() == 0;
-				}
-			} catch (Throwable ignored) {}
-		}
-		ch.setValue(copia);
-		try {
-			return gatt.writeCharacteristic(ch);
+    // =========================================================================
+
+    static boolean escribirBytes(BluetoothGatt gatt, BluetoothGattCharacteristic ch, byte[] value, int tipoForzado) {
+        byte[] copia = new byte[value.length];
+        System.arraycopy(value, 0, copia, 0, value.length);
+        int tipo = (tipoForzado != 0) ? tipoForzado : detectarTipoEscritura(ch);
+        ch.setWriteType(tipo);
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                Method m = BluetoothGatt.class.getMethod("writeCharacteristic",
+                        BluetoothGattCharacteristic.class, byte[].class, int.class);
+                Object r = m.invoke(gatt, ch, copia, Integer.valueOf(tipo));
+                if (r instanceof Integer) {
+                    return ((Integer) r).intValue() == 0;
+                }
+            } catch (Throwable ignored) {}
+        }
+        ch.setValue(copia);
+        try {
+            return gatt.writeCharacteristic(ch);
 		} catch (SecurityException se) {
 			return false;
 		}

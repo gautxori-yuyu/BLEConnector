@@ -100,25 +100,36 @@ public final class PushStore {
     }
 
     /**
-     * Registra un evento Push estructurado para un dispositivo concreto.
+     * Registra un mensaje BLE normalizado para un dispositivo concreto.
      * Devuelve true si hubo cambio real de estado respecto al ultimo tramo de ese dispositivo.
      */
     public static synchronized boolean registrarEvento(Context ctx, String deviceId, String mac,
-                                                       BleAdvParser.EventoPush ev) {
-        if (ev == null) return false;
+                                                       NormalizedBleMessage msg) {
+        if (msg == null) return false;
         asegurarCache(ctx);
 
         String idLimpio = (deviceId != null && deviceId.length() > 0) ? deviceId : mac;
-        long ahora = System.currentTimeMillis();
+        long ahora = msg.receivedWallMs > 0 ? msg.receivedWallMs : System.currentTimeMillis();
         RegistroFuncionamiento ultimo = obtenerUltimoDeDispositivo(idLimpio);
 
-        if (ultimo != null && ev.firmaEstado.equals(ultimo.firmaEstado)) {
+        Double valorNum = msg.getMeasurement("power_w");
+        String unidad = (valorNum != null) ? "W" : "";
+        if (valorNum == null) {
+            valorNum = msg.getMeasurement("temp_c");
+            if (valorNum != null) unidad = "°C";
+        }
+        if (valorNum == null) {
+            valorNum = msg.getMeasurement("battery_pct");
+            if (valorNum != null) unidad = "%";
+        }
+
+        if (ultimo != null && msg.stateKey.equals(ultimo.firmaEstado)) {
             ultimo.finMs = ahora;
             ultimo.repeticiones++;
-            if (ev.valorNumerico != null) {
-                if (ultimo.valorMax == null || ev.valorNumerico > ultimo.valorMax) {
-                    ultimo.valorMax = ev.valorNumerico;
-                    ultimo.estadoLegible = ev.estadoLegible;
+            if (valorNum != null) {
+                if (ultimo.valorMax == null || valorNum > ultimo.valorMax) {
+                    ultimo.valorMax = valorNum;
+                    ultimo.estadoLegible = msg.stateLabel;
                 }
             }
             return false;
@@ -131,12 +142,12 @@ public final class PushStore {
         RegistroFuncionamiento nuevo = new RegistroFuncionamiento();
         nuevo.deviceId = idLimpio;
         nuevo.mac = mac;
-        nuevo.firmaEstado = ev.firmaEstado;
-        nuevo.estadoLegible = ev.estadoLegible;
+        nuevo.firmaEstado = msg.stateKey;
+        nuevo.estadoLegible = msg.stateLabel;
         nuevo.inicioMs = ahora;
         nuevo.finMs = ahora;
-        nuevo.valorMax = ev.valorNumerico;
-        nuevo.unidad = ev.unidad;
+        nuevo.valorMax = valorNum;
+        nuevo.unidad = unidad;
         nuevo.repeticiones = 1;
 
         listaCache.add(nuevo);
@@ -169,7 +180,7 @@ public final class PushStore {
     public static synchronized String obtenerTextoComprensible(Context ctx, String filtroDeviceId) {
         asegurarCache(ctx);
         if (listaCache.isEmpty()) {
-            return "Todavia no hay actividad registrada de ningun dispositivo.";
+            return ctx.getString(R.string.push_sin_actividad);
         }
 
         Map<String, List<RegistroFuncionamiento>> porDispositivo = new LinkedHashMap<String, List<RegistroFuncionamiento>>();
@@ -187,7 +198,7 @@ public final class PushStore {
         }
 
         if (porDispositivo.isEmpty()) {
-            return "Sin historial registrado para el dispositivo seleccionado.";
+            return ctx.getString(R.string.push_sin_historial_dev);
         }
 
         SimpleDateFormat fmtDia = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
@@ -196,7 +207,7 @@ public final class PushStore {
 
         for (Map.Entry<String, List<RegistroFuncionamiento>> entry : porDispositivo.entrySet()) {
             sb.append("========================================\n");
-            sb.append("DISPOSITIVO: ").append(entry.getKey()).append("\n");
+            sb.append(ctx.getString(R.string.push_cabecera_dispositivo, entry.getKey())).append("\n");
             sb.append("========================================\n");
 
             String diaAnterior = "";
@@ -217,7 +228,10 @@ public final class PushStore {
 
                 sb.append("\u2022 ").append(hInicio).append(" -> ").append(r.estadoLegible);
                 if (duracion.length() > 0) {
-                    sb.append("  [").append(esUltimo ? "desde hace " : "durante ").append(duracion).append("]");
+                    String tramo = esUltimo
+                            ? ctx.getString(R.string.push_desde_hace, duracion)
+                            : ctx.getString(R.string.push_durante, duracion);
+                    sb.append("  [").append(tramo).append("]");
                 }
                 sb.append("\n");
             }

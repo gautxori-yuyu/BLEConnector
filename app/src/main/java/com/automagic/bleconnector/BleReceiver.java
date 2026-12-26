@@ -78,11 +78,14 @@ public class BleReceiver extends BroadcastReceiver
 		boolean 		reply;
 		String			replyPkg;
 		boolean 		agruparLog;
+		boolean 		silencioso;
+        String          kvsKey; // para recordar qué clave se pidió en kvs_get
 		}
 
 	static class Sesion
 		{
 		BluetoothGatt	gatt;
+        GattProtocolHandler  handler;
 		String			mac;
 		String			user;
 		String			pass;
@@ -91,7 +94,7 @@ public class BleReceiver extends BroadcastReceiver
 		ArrayDeque <Orden> cola = new ArrayDeque <Orden> ();
 		String			originalPayload;
 
-		byte[] datos;
+		byte[]			datos;
 		int 			offset;
 		boolean 		ctlEnviado;
 		boolean 		conectada;
@@ -203,6 +206,20 @@ public class BleReceiver extends BroadcastReceiver
 		encolarRpc(context, mac, "kvs_get", "key", "log_xiaomi");
 		}
 
+    /** Encola la lectura silenciosa del índice de perfiles KVS (dev_index) para actualizar ProfileCache. */
+	public static void sincronizarPerfilesKvs(Context context, String mac)
+		{
+		if (context == null || mac == null || mac.trim().length() == 0)
+			return;
+
+		Intent			i	= new Intent(context, BleReceiver.class);
+		i.setAction(ACTION_SEND);
+		i.putExtra("mac", mac);
+		i.putExtra("cmd", "kvs_get_many");
+		i.putExtra("match", "dev_*");
+		i.putExtra("_silencioso_kvs", true);
+		ejecutarOrden(context, i);
+		}
 
 	private static void encolarRpc(Context context, String mac, String cmd, String extraClave, String extraValor)
 		{
@@ -248,18 +265,20 @@ public class BleReceiver extends BroadcastReceiver
 			 userExtra.length() > 0) ? userExtra: (saved != null ? saved.user: "admin");
 		final String	pass = (passExtra != null) ? passExtra: (saved != null ? saved.pass: "");
 		String			modeExtra = intent.getStringExtra("mode");
-		final String	mode = (modeExtra != null) ? modeExtra: "shelly";
+		final String	mode = (modeExtra != null) ? modeExtra: (saved != null ? saved.type : "shelly");
 		final boolean	isHex = intent.getBooleanExtra("hex", false);
 
 		final Orden 	orden = new Orden();
 
 		orden.cmd			= ShellyCommands.extra(intent, "cmd");
+		orden.kvsKey		= ShellyCommands.extra(intent, "key");
 		orden.reqId 		= ShellyCommands.extra(intent, "req_id");
 		orden.replyPkg		= ShellyCommands.extra(intent, "reply_package");
 		orden.reply 		= ShellyCommands.extraBool(intent, "reply", false) || orden.replyPkg != null;
 		orden.devId 		= saved != null ? saved.id: (idExtra != null ? idExtra: "");
 		orden.mac			= mac;
 		orden.agruparLog	= intent.getBooleanExtra("_agrupar_log", false);
+		orden.silencioso	= intent.getBooleanExtra("_silencioso_kvs", false);
 
 		String			payloadStr = intent.getStringExtra("payload");
 
@@ -344,6 +363,12 @@ public class BleReceiver extends BroadcastReceiver
 			return;
 			}
 
+		DeviceStore.BleDeviceConfig cfgTemp = (saved != null)
+				? saved
+				: new DeviceStore.BleDeviceConfig(orden.devId, mac, mode, user, pass);
+		BleDevice bleDev = BleDevice.Factory.create(cfgTemp);
+		final GattProtocolHandler handler = (bleDev != null) ? bleDev.createGattHandler() : null;
+
 		synchronized(LOCK)
 			{
 			boolean 		atascada = sesion != null && sesion.ocupada && sesion.inicio > 0 &&
@@ -359,6 +384,7 @@ public class BleReceiver extends BroadcastReceiver
 				trazar(context, "Reutilizo la sesion con " + mac, false);
 				sesion.ctx			= context.getApplicationContext();
 				sesion.mode 		= mode;
+				sesion.handler		= handler;
 				sesion.user 		= user;
 				sesion.pass 		= pass;
 
@@ -391,7 +417,7 @@ public class BleReceiver extends BroadcastReceiver
 			{
 			@Override public void run()
 				{
-				abrirConexion(context.getApplicationContext(), device, mac.toUpperCase(), mode, user, pass, orden);
+				abrirConexion(context.getApplicationContext(), device, mac.toUpperCase(), mode, user, pass, handler, orden);
 				}
 			};
 
@@ -441,19 +467,14 @@ public class BleReceiver extends BroadcastReceiver
 		s.originalPayload	= o.payload;
 		s.datos 			= o.datos;
 		s.authIntentada 	= false;
-		if (BleGattTransport.esModoShelly(s))
+		if (s.handler != null)
 			{
-			ShellyGattSession.prepararEnvio(s);
-			ShellyGattSession.escribirLongitudShelly();
-			}
-		else
-			{
-			GenericGattProtocol.iniciarProtocolo(s.gatt, s);
+			s.handler.startCommand(s.gatt, s);
 			}
 		}
 
 	private static void abrirConexion(Context app, BluetoothDevice device, 
-	String mac, String mode, String user, String pass, Orden orden)
+	String mac, String mode, String user, String pass, GattProtocolHandler handler, Orden orden)
 		{
 		Sesion nueva;
 		synchronized(LOCK)
@@ -467,6 +488,7 @@ public class BleReceiver extends BroadcastReceiver
 			nueva.originalPayload = orden.payload;
 			nueva.datos 		= orden.datos;
 			nueva.mode			= mode;
+			nueva.handler		= handler;
 			nueva.ctx			= app;
 			nueva.ocupada		= true;
 			nueva.inicio		= System.currentTimeMillis();
@@ -518,10 +540,24 @@ public class BleReceiver extends BroadcastReceiver
 		if (ok)
 			{
 			trazar(s.ctx, "Dispositivo BLE OK: " + abreviar(ShellyCommands.json(result), 300), false);
+			if (o != null && ("kvs_get".equals(o.cmd) || "kvs_get_many".equals(o.cmd)))
+				{
+				boolean act = ProfileCache.get().syncFromKvsResult(s.ctx, o.mac, o.kvsKey, result);
+				if (act)
+					{
+					trazar(s.ctx, "ProfileCache actualizado desde KVS (" + o.mac + ")", false);
+					}
+				}
 			}
 		else 
 			{
 			trazar(s.ctx, mensaje, true);
+			}
+
+		if (o != null && o.silencioso)
+			{
+			procesarColaSiExiste(s);
+			return;
 			}
 
 		if (o != null && o.agruparLog)
