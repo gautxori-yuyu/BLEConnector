@@ -9,14 +9,11 @@ import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
 import android.content.BroadcastReceiver;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -33,7 +30,6 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -43,8 +39,6 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,11 +46,12 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
 
+	private MainUiController ui;
+	private ShellyLoadsUi loadsUi;
+
 	private Spinner spnDispositivos;
-	private TextView txtDispositivoInfo, lblResultado, txtResultado, txtLog, txtPush;
+	private TextView txtDispositivoInfo;
 	private LinearLayout layoutControlBotones;
-	private View vistaPrincipal, vistaLog, vistaPush;
-	private ScrollView scrollLog, scrollPush, scrollResultado;
 
 	private static final int REQ_EXPORTAR = 201;
 	private static final int REQ_IMPORTAR = 202;
@@ -67,9 +62,6 @@ public class MainActivity extends Activity {
 
 	private String cmdPendiente;
 	private String[] paresPendientes;
-	private boolean modoLogActivo = false;
-	private boolean modoPushActivo = false;
-	private boolean resultadoVisible = true;
 
 	// Cache en memoria de la ultima configuracion leida del Shelly para pre-rellenar dialogos
 	private JSONObject ultimaConfigShelly = null;
@@ -79,9 +71,10 @@ public class MainActivity extends Activity {
 	private final BroadcastReceiver logReceiver = new BroadcastReceiver() {
 		@Override
 		public void onReceive(Context context, Intent intent) {
-			refrescarResultado();
-			if (modoLogActivo) refrescarLog(true);
-			if (modoPushActivo) refrescarPush(true);
+			if (ui == null) return;
+			ui.refrescarResultado();
+			if (ui.isModoLogActivo()) ui.refrescarLog(true);
+			if (ui.isModoPushActivo()) ui.refrescarPush(true);
 		}
 	};
 
@@ -117,26 +110,17 @@ public class MainActivity extends Activity {
 			super.onCreate(savedInstanceState);
 		} catch (Throwable e) {
 			BleApp.guardar(this, e);
-			mostrarError(e);
+			if (ui != null) ui.mostrarError(e);
 			return;
 		}
 
 		try {
 			setContentView(R.layout.main);
 
+			ui = new MainUiController(this);
 			spnDispositivos = findViewById(R.id.spnDispositivos);
 			txtDispositivoInfo = findViewById(R.id.txtDispositivoInfo);
 			layoutControlBotones = findViewById(R.id.layoutControlBotones);
-			lblResultado = findViewById(R.id.lblResultado);
-			txtResultado = findViewById(R.id.txtResultado);
-			txtLog = findViewById(R.id.txtLog);
-			txtPush = findViewById(R.id.txtPush);
-			vistaPrincipal = findViewById(R.id.vistaPrincipal);
-			vistaLog = findViewById(R.id.vistaLog);
-			vistaPush = findViewById(R.id.vistaPush);
-			scrollLog = (ScrollView) vistaLog;
-			scrollPush = (ScrollView) vistaPush;
-			scrollResultado = findViewById(R.id.scrollResultado);
 
 			configurarEventos();
 
@@ -154,7 +138,7 @@ public class MainActivity extends Activity {
 			refrescarTodo();
 		} catch (Throwable e) {
 			BleApp.guardar(this, e);
-			mostrarError(e);
+			if (ui != null) ui.mostrarError(e);
 		}
 	}
 
@@ -163,7 +147,9 @@ public class MainActivity extends Activity {
 			@Override public void onClick(View v) { alternarServicioMonitor(); }
 		});
 		enlazar(R.id.btnHistorialPush, new View.OnClickListener() {
-			@Override public void onClick(View v) { mostrarPush(true); }
+			@Override public void onClick(View v) {
+				ui.mostrarPush(true, new Runnable() { @Override public void run() { refrescarTodo(); } });
+			}
 		});
 		enlazar(R.id.btnGestionarDispositivo, new View.OnClickListener() {
 			@Override public void onClick(View v) { mostrarMenuGestionDispositivo(); }
@@ -198,47 +184,47 @@ public class MainActivity extends Activity {
 		});
 		enlazar(R.id.btnCopiarResultado, new View.OnClickListener() {
 			@Override public void onClick(View v) {
-				copiarAlPortapapeles("resultado", txtResultado.getText().toString(), getString(R.string.msg_resultado_copiado));
+				ui.copiarAlPortapapeles("resultado", ui.getTextoResultado(), getString(R.string.msg_resultado_copiado));
 			}
 		});
 		enlazar(R.id.btnLimpiarResultado, new View.OnClickListener() {
 			@Override public void onClick(View v) {
 				LogStore.setResultado("");
-				refrescarResultado();
+				ui.refrescarResultado();
 			}
 		});
 		enlazar(R.id.btnLimpiar, new View.OnClickListener() {
 			@Override public void onClick(View v) {
 				LogStore.limpiar();
 				BleApp.borrar(MainActivity.this);
-				refrescarLog(false);
+				ui.refrescarLog(false);
 			}
 		});
 		enlazar(R.id.btnCopiar, new View.OnClickListener() {
 			@Override public void onClick(View v) {
-				copiarAlPortapapeles("log", txtLog.getText().toString(), getString(R.string.msg_log_copiado));
+				ui.copiarAlPortapapeles("log", ui.getTextoLog(), getString(R.string.msg_log_copiado));
 			}
 		});
 		enlazar(R.id.btnVolver, new View.OnClickListener() {
-			@Override public void onClick(View v) { mostrarLog(false); }
+			@Override public void onClick(View v) {
+				ui.mostrarLog(false, new Runnable() { @Override public void run() { refrescarTodo(); } });
+			}
 		});
 		enlazar(R.id.btnLimpiarPush, new View.OnClickListener() {
 			@Override public void onClick(View v) {
 				PushStore.limpiar(MainActivity.this);
-				refrescarPush(false);
+				ui.refrescarPush(false);
 			}
 		});
 		enlazar(R.id.btnCopiarPush, new View.OnClickListener() {
 			@Override public void onClick(View v) {
-				copiarAlPortapapeles("push", txtPush.getText().toString(), getString(R.string.msg_historial_copiado));
+				ui.copiarAlPortapapeles("push", ui.getTextoPush(), getString(R.string.msg_historial_copiado));
 			}
 		});
 		enlazar(R.id.btnVolverPush, new View.OnClickListener() {
-			@Override public void onClick(View v) { mostrarPush(false); }
-		});
-
-		lblResultado.setOnClickListener(new View.OnClickListener() {
-			@Override public void onClick(View v) { alternarVisibilidadResultado(!resultadoVisible); }
+			@Override public void onClick(View v) {
+				ui.mostrarPush(false, new Runnable() { @Override public void run() { refrescarTodo(); } });
+			}
 		});
 
 		spnDispositivos.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -267,10 +253,10 @@ public class MainActivity extends Activity {
 				registerReceiver(configPreviaReceiver, fRes);
 			}
 		} catch (Throwable ignored) {}
-		refrescarResultado();
+		ui.refrescarResultado();
 		actualizarTextoBotonServicio();
-		if (modoLogActivo) refrescarLog(true);
-		if (modoPushActivo) refrescarPush(true);
+		if (ui.isModoLogActivo()) ui.refrescarLog(true);
+		if (ui.isModoPushActivo()) ui.refrescarPush(true);
 	}
 
 	@Override
@@ -278,13 +264,18 @@ public class MainActivity extends Activity {
 		super.onPause();
 		try { unregisterReceiver(logReceiver); } catch (Throwable ignored) {}
 		try { unregisterReceiver(configPreviaReceiver); } catch (Throwable ignored) {}
+		if (loadsUi != null) loadsUi.desregistrarReceptor();
 	}
 
 	@Override
 	public void onBackPressed() {
-		if (modoLogActivo) mostrarLog(false);
-		else if (modoPushActivo) mostrarPush(false);
-		else super.onBackPressed();
+		if (ui.isModoLogActivo()) {
+			ui.mostrarLog(false, new Runnable() { @Override public void run() { refrescarTodo(); } });
+		} else if (ui.isModoPushActivo()) {
+			ui.mostrarPush(false, new Runnable() { @Override public void run() { refrescarTodo(); } });
+		} else {
+			super.onBackPressed();
+		}
 	}
 
 	private void enlazar(int id, View.OnClickListener l) {
@@ -294,21 +285,92 @@ public class MainActivity extends Activity {
 
 	@Override
 	public boolean onCreateOptionsMenu(Menu menu) {
-		menu.add(0, 1, 0, R.string.menu_log);
-		menu.add(0, 2, 1, R.string.menu_permisos);
-		menu.add(0, 3, 2, R.string.menu_ayuda);
+		getMenuInflater().inflate(R.menu.main_menu, menu);
 		return true;
 	}
 
 	@Override
 	public boolean onOptionsItemSelected(MenuItem item) {
-		switch (item.getItemId()) {
-			case 1: mostrarLog(true); return true;
-			case 2: pedirPermisos(); return true;
-			case 3: mostrarAyudaEstructurada(); return true;
+		int id = item.getItemId();
+		if (id == R.id.menu_log) {
+			ui.mostrarLog(true, new Runnable() { @Override public void run() { refrescarTodo(); } });
+			return true;
+		} else if (id == R.id.menu_permisos) {
+			pedirPermisos();
+			return true;
+		} else if (id == R.id.menu_ayuda) {
+			ui.mostrarAyudaEstructurada();
+			return true;
+		} else if (id == R.id.menu_configurar) {
+			mostrarDialogoConfiguracionApp();
+			return true;
 		}
 		return super.onOptionsItemSelected(item);
 	}
+
+	private void mostrarDialogoConfiguracionApp() {
+		final DeviceStore.BleDeviceConfig d = DeviceStore.getSelected(this);
+		final String mac = (d != null) ? d.mac : null;
+		int idActual = AppConfig.getShellyScriptId(this, mac);
+		String nombreApp = getString(R.string.app_name);
+
+		LinearLayout layout = new LinearLayout(this);
+		layout.setOrientation(LinearLayout.VERTICAL);
+		layout.setPadding(48, 24, 48, 8);
+
+		TextView tv = new TextView(this);
+		if (d != null) {
+			tv.setText(idActual > 0
+					? getString(R.string.lbl_cfg_script_detectado, nombreApp, d.id, idActual)
+					: getString(R.string.lbl_cfg_script_pendiente, nombreApp, d.id));
+		} else {
+			tv.setText(R.string.lbl_cfg_sin_dispositivo);
+		}
+		layout.addView(tv);
+
+		final EditText edtScriptId = new EditText(this);
+		edtScriptId.setInputType(InputType.TYPE_CLASS_NUMBER);
+		edtScriptId.setHint(getString(R.string.hint_cfg_script_auto, nombreApp));
+		if (idActual > 0) {
+			edtScriptId.setText(String.valueOf(idActual));
+			edtScriptId.setSelection(edtScriptId.getText().length());
+		}
+		layout.addView(edtScriptId);
+
+		AlertDialog.Builder b = new AlertDialog.Builder(this)
+				.setTitle(R.string.titulo_configurar_app)
+				.setView(layout)
+				.setNegativeButton(R.string.btn_cancelar, null);
+
+		if (d != null) {
+			b.setPositiveButton(R.string.btn_guardar, new DialogInterface.OnClickListener() {
+				@Override
+				public void onClick(DialogInterface dialog, int which) {
+					String raw = edtScriptId.getText().toString().trim();
+					if (raw.isEmpty()) {
+						AppConfig.setShellyScriptId(MainActivity.this, mac, -1);
+						Toast.makeText(MainActivity.this, R.string.msg_cfg_cache_limpiada, Toast.LENGTH_SHORT).show();
+					} else {
+						try {
+							int val = Integer.parseInt(raw);
+							AppConfig.setShellyScriptId(MainActivity.this, mac, val);
+							Toast.makeText(MainActivity.this, getString(R.string.msg_cfg_script_guardado, val), Toast.LENGTH_SHORT).show();
+						} catch (NumberFormatException ignored) {}
+					}
+				}
+			});
+			b.setNeutralButton(R.string.btn_redetectar, new DialogInterface.OnClickListener() {
+				@Override
+				public void onClick(DialogInterface dialog, int which) {
+					AppConfig.setShellyScriptId(MainActivity.this, mac, -1);
+					Toast.makeText(MainActivity.this, R.string.msg_cfg_cache_limpiada, Toast.LENGTH_SHORT).show();
+				}
+			});
+		}
+
+		b.show();
+	}
+
 	// ------------------------------------------------------------------
 	// Monitor en segundo plano y visibilidad de vistas
 	// ------------------------------------------------------------------
@@ -337,16 +399,6 @@ public class MainActivity extends Activity {
 				: R.string.btn_monitor_activar);
 	}
 
-	private void alternarVisibilidadResultado(boolean visible) {
-		resultadoVisible = visible;
-		if (scrollResultado != null) {
-			scrollResultado.setVisibility(visible ? View.VISIBLE : View.GONE);
-		}
-		if (lblResultado != null) {
-			lblResultado.setText(visible ? R.string.sec_resultado_abierto : R.string.sec_resultado_cerrado);
-		}
-	}
-
 	private void solicitarLogRemoto() {
 		DeviceStore.BleDeviceConfig d = dispositivoActual();
 		if (d == null) return;
@@ -356,64 +408,13 @@ public class MainActivity extends Activity {
 			return;
 		}
 		LogStore.setResultado(getString(R.string.msg_sincronizando_log, d.id));
-		refrescarResultado();
+		ui.refrescarResultado();
 		BleReceiver.sincronizarYLeerLog(this, d.mac);
-	}
-
-	private void mostrarLog(boolean activar) {
-		modoLogActivo = activar;
-		if (activar) modoPushActivo = false;
-		aplicarVisibilidadVistas();
-		if (activar) refrescarLog(true);
-		else if (!modoPushActivo) refrescarTodo();
-	}
-
-	private void mostrarPush(boolean activar) {
-		modoPushActivo = activar;
-		if (activar) modoLogActivo = false;
-		aplicarVisibilidadVistas();
-		if (activar) refrescarPush(true);
-		else if (!modoLogActivo) refrescarTodo();
-	}
-
-	private void aplicarVisibilidadVistas() {
-		if (vistaLog != null) vistaLog.setVisibility(modoLogActivo ? View.VISIBLE : View.GONE);
-		if (vistaPush != null) vistaPush.setVisibility(modoPushActivo ? View.VISIBLE : View.GONE);
-		if (vistaPrincipal != null) vistaPrincipal.setVisibility((modoLogActivo || modoPushActivo) ? View.GONE : View.VISIBLE);
 	}
 
 	private void refrescarTodo() {
 		refrescarSelectorDispositivos();
-		refrescarResultado();
-	}
-
-	private void refrescarLog(boolean alFinal) {
-		if (txtLog == null) return;
-		txtLog.setText(LogStore.snapshot());
-		if (alFinal && scrollLog != null) {
-			scrollLog.post(new Runnable() {
-				@Override public void run() { scrollLog.fullScroll(View.FOCUS_DOWN); }
-			});
-		}
-	}
-
-	private void refrescarPush(boolean alFinal) {
-		if (txtPush == null) return;
-		txtPush.setText(PushStore.obtenerTextoCompleto(this));
-		if (alFinal && scrollPush != null) {
-			scrollPush.post(new Runnable() {
-				@Override public void run() { scrollPush.fullScroll(View.FOCUS_DOWN); }
-			});
-		}
-	}
-
-	private void refrescarResultado() {
-		if (txtResultado == null) return;
-		String r = LogStore.getResultado();
-		txtResultado.setText(r.length() == 0 ? getString(R.string.txt_sin_resultados) : r);
-		if (r.length() > 0 && !resultadoVisible) {
-			alternarVisibilidadResultado(true);
-		}
+		ui.refrescarResultado();
 	}
 
 	private void refrescarSelectorDispositivos() {
@@ -513,7 +514,7 @@ public class MainActivity extends Activity {
 
 		esperandoConfigParaMenu = true;
 		LogStore.setResultado(getString(R.string.msg_leyendo_ajustes, d.id));
-		refrescarResultado();
+		ui.refrescarResultado();
 
 		android.os.Bundle extras = new android.os.Bundle();
 		extras.putBoolean("reply", true);
@@ -544,26 +545,26 @@ public class MainActivity extends Activity {
 				return (dev != null && !dev.isNull("name")) ? dev.optString("name", "") : "";
 			}
 			if ("led_mode".equals(cmd)) {
-				JSONObject ui = ultimaConfigShelly.optJSONObject("plugs_ui");
-				JSONObject leds = (ui != null) ? ui.optJSONObject("leds") : null;
+				JSONObject uiObj = ultimaConfigShelly.optJSONObject("plugs_ui");
+				JSONObject leds = (uiObj != null) ? uiObj.optJSONObject("leds") : null;
 				return (leds != null) ? leds.optString("mode", "") : "";
 			}
 			if ("led_brightness".equals(cmd)) {
-				JSONObject ui = ultimaConfigShelly.optJSONObject("plugs_ui");
-				JSONObject leds = (ui != null) ? ui.optJSONObject("leds") : null;
+				JSONObject uiObj = ultimaConfigShelly.optJSONObject("plugs_ui");
+				JSONObject leds = (uiObj != null) ? uiObj.optJSONObject("leds") : null;
 				JSONObject colors = (leds != null) ? leds.optJSONObject("colors") : null;
 				JSONObject pwr = (colors != null) ? colors.optJSONObject("power") : null;
 				return (pwr != null && pwr.has("brightness")) ? String.valueOf(pwr.optInt("brightness")) : "";
 			}
 			if ("night_mode".equals(cmd)) {
-				JSONObject ui = ultimaConfigShelly.optJSONObject("plugs_ui");
-				JSONObject leds = (ui != null) ? ui.optJSONObject("leds") : null;
+				JSONObject uiObj = ultimaConfigShelly.optJSONObject("plugs_ui");
+				JSONObject leds = (uiObj != null) ? uiObj.optJSONObject("leds") : null;
 				JSONObject nm = (leds != null) ? leds.optJSONObject("night_mode") : null;
 				return (nm != null) ? getString(nm.optBoolean("enable") ? R.string.op_activar : R.string.op_desactivar) : "";
 			}
 			if ("button_mode".equals(cmd)) {
-				JSONObject ui = ultimaConfigShelly.optJSONObject("plugs_ui");
-				JSONObject ctrls = (ui != null) ? ui.optJSONObject("controls") : null;
+				JSONObject uiObj = ultimaConfigShelly.optJSONObject("plugs_ui");
+				JSONObject ctrls = (uiObj != null) ? uiObj.optJSONObject("controls") : null;
 				JSONObject sw0 = (ctrls != null) ? ctrls.optJSONObject("switch:0") : null;
 				return (sw0 != null) ? sw0.optString("in_mode", "") : "";
 			}
@@ -623,7 +624,8 @@ public class MainActivity extends Activity {
 	}
 
 	private void ejecutarAccionPerfil(final DeviceProfiles.AccionUi acc) {
-		if (dispositivoActual() == null) return;
+		DeviceStore.BleDeviceConfig d = dispositivoActual();
+		if (d == null) return;
 
 		if (acc.tipoDialogo == null) {
 			enviarComando(acc.cmd);
@@ -654,6 +656,12 @@ public class MainActivity extends Activity {
 			pedirOpcion(tituloConActual, acc.opcionesEtiquetas, acc.opcionesValores, acc.cmd, acc.paramClave);
 		} else if ("log_remoto".equals(acc.tipoDialogo)) {
 			solicitarLogRemoto();
+		} else if ("gestion_cargas".equals(acc.tipoDialogo)) {
+			BleDevice dev = BleDevice.Factory.create(d);
+			if (dev != null) {
+				loadsUi = new ShellyLoadsUi(this, dev);
+				loadsUi.abrirGestorCargas();
+			}
 		} else if ("generic_read".equals(acc.tipoDialogo)) {
 			pedirTexto(getString(R.string.titulo_leer_gatt),
 					getString(R.string.hint_uuid_ejemplo),
@@ -785,7 +793,7 @@ public class MainActivity extends Activity {
 			}
 
 			LogStore.setResultado(getString(R.string.msg_conectando_ble, d.id, cmd));
-			refrescarResultado();
+			ui.refrescarResultado();
 
 			BleDevice device = BleDevice.Factory.create(d);
 			if (device == null) {
@@ -799,7 +807,7 @@ public class MainActivity extends Activity {
 			}
 			device.sendCommand(this, cmd, extras);
 		} catch (Throwable e) {
-			mostrarError(e);
+			if (ui != null) ui.mostrarError(e);
 		}
 	}
 
@@ -834,7 +842,7 @@ public class MainActivity extends Activity {
 				Toast.makeText(this, R.string.msg_permisos_activos_defecto, Toast.LENGTH_SHORT).show();
 			}
 		} catch (Throwable e) {
-			mostrarError(e);
+			if (ui != null) ui.mostrarError(e);
 		}
 	}
 
@@ -1050,7 +1058,7 @@ public class MainActivity extends Activity {
 			i.setType("application/json");
 			i.putExtra(Intent.EXTRA_TITLE, "bleconnector_dispositivos.json");
 			startActivityForResult(i, REQ_EXPORTAR);
-		} catch (Throwable e) { mostrarError(e); }
+		} catch (Throwable e) { if (ui != null) ui.mostrarError(e); }
 	}
 
 	private void importarDispositivos() {
@@ -1059,7 +1067,7 @@ public class MainActivity extends Activity {
 			i.addCategory(Intent.CATEGORY_OPENABLE);
 			i.setType("*/*");
 			startActivityForResult(i, REQ_IMPORTAR);
-		} catch (Throwable e) { mostrarError(e); }
+		} catch (Throwable e) { if (ui != null) ui.mostrarError(e); }
 	}
 
 	@Override
@@ -1072,7 +1080,7 @@ public class MainActivity extends Activity {
 			cmdPendiente = null;
 			paresPendientes = null;
 			if (resultCode == RESULT_OK && c != null) {
-				txtResultado.postDelayed(new Runnable() {
+				ui.postDelayedEnResultado(new Runnable() {
 					@Override public void run() { enviarComando(c, p); }
 				}, 1500);
 			} else {
@@ -1109,94 +1117,4 @@ public class MainActivity extends Activity {
 		}
 	}
 
-	// ------------------------------------------------------------------
-	// Ventana de Ayuda estructurada por tarjetas visuales
-	// ------------------------------------------------------------------
-
-	private void mostrarAyudaEstructurada() {
-		ScrollView sv = new ScrollView(this);
-		LinearLayout root = new LinearLayout(this);
-		root.setOrientation(LinearLayout.VERTICAL);
-		root.setPadding(24, 16, 24, 16);
-
-		agregarTarjetaAyuda(root, getString(R.string.ayuda_card1_tit),
-				getString(R.string.ayuda_card1_txt, getPackageName()));
-
-		agregarTarjetaAyuda(root, getString(R.string.ayuda_card2_tit),
-				getString(R.string.ayuda_card2_txt));
-
-		agregarTarjetaAyuda(root, getString(R.string.ayuda_card3_tit),
-				getString(R.string.ayuda_card3_txt));
-
-		agregarTarjetaAyuda(root, getString(R.string.ayuda_card4_tit),
-				getString(R.string.ayuda_card4_txt));
-
-		agregarTarjetaAyuda(root, getString(R.string.ayuda_card5_tit),
-				getString(R.string.ayuda_card5_txt));
-
-		sv.addView(root);
-		new AlertDialog.Builder(this)
-				.setTitle(R.string.titulo_guia_integracion)
-				.setView(sv)
-				.setPositiveButton(R.string.btn_cerrar, null)
-				.setNeutralButton(R.string.btn_copiar_guia, new DialogInterface.OnClickListener() {
-					@Override
-					public void onClick(DialogInterface dialog, int which) {
-						copiarAlPortapapeles("ayuda", ShellyCommands.AYUDA, getString(R.string.msg_guia_copiada));
-					}
-				})
-				.show();
-	}
-
-	private void agregarTarjetaAyuda(LinearLayout parent, String titulo, String cuerpo) {
-		LinearLayout card = new LinearLayout(this);
-		card.setOrientation(LinearLayout.VERTICAL);
-		card.setBackgroundColor(getResources().getColor(R.color.fondo_tarjeta));
-		card.setPadding(20, 14, 20, 14);
-		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-				LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-		lp.bottomMargin = 14;
-		card.setLayoutParams(lp);
-
-		TextView tvTit = new TextView(this);
-		tvTit.setText(titulo);
-		tvTit.setTextSize(14f);
-		tvTit.setTypeface(null, Typeface.BOLD);
-		tvTit.setTextColor(getResources().getColor(R.color.color_primario));
-		card.addView(tvTit);
-
-		TextView tvCuerpo = new TextView(this);
-		tvCuerpo.setText(cuerpo);
-		tvCuerpo.setTextSize(12.5f);
-		tvCuerpo.setTextColor(getResources().getColor(R.color.texto_tarjeta));
-		tvCuerpo.setPadding(0, 6, 0, 0);
-		tvCuerpo.setTextIsSelectable(true);
-		card.addView(tvCuerpo);
-
-		parent.addView(card);
-	}
-
-	private void copiarAlPortapapeles(String etiqueta, String texto, String aviso) {
-		try {
-			ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-			cm.setPrimaryClip(ClipData.newPlainText(etiqueta, texto));
-			Toast.makeText(this, aviso, Toast.LENGTH_SHORT).show();
-		} catch (Throwable e) {
-			mostrarError(e);
-		}
-	}
-
-	private void mostrarError(Throwable e) {
-		try {
-			StringWriter sw = new StringWriter();
-			e.printStackTrace(new PrintWriter(sw));
-			ScrollView scroll = new ScrollView(this);
-			TextView tv = new TextView(this);
-			tv.setText("La app ha fallado:\n\n" + sw.toString());
-			tv.setTextColor(Color.RED);
-			tv.setPadding(24, 24, 24, 24);
-			scroll.addView(tv);
-			setContentView(scroll);
-		} catch (Throwable ignored) {}
-	}
 }

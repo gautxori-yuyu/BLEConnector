@@ -126,11 +126,14 @@ public final class PushStore {
         if (ultimo != null && msg.stateKey.equals(ultimo.firmaEstado)) {
             ultimo.finMs = ahora;
             ultimo.repeticiones++;
-            if (valorNum != null) {
-                if (ultimo.valorMax == null || valorNum > ultimo.valorMax) {
-                    ultimo.valorMax = valorNum;
-                    ultimo.estadoLegible = msg.stateLabel;
-                }
+            if (valorNum != null && (ultimo.valorMax == null || valorNum > ultimo.valorMax)) {
+                ultimo.valorMax = valorNum;
+            }
+            // Si el nombre del estado cambió (p. ej. renombrado en KVS), actualizar etiqueta y volcar
+            if (msg.stateLabel != null && !msg.stateLabel.equals(ultimo.estadoLegible)) {
+                ultimo.estadoLegible = msg.stateLabel;
+                volcarADisco(ctx);
+                return true;
             }
             return false;
         }

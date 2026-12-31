@@ -36,7 +36,7 @@
                 android:text="@string/btn_historial_push" />
         </LinearLayout>
 
-		<!-- Selector de dispositivo grande y limpio -->
+        <!-- Selector de dispositivo grande y limpio -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -51,7 +51,9 @@
 
             <Button
                 android:id="@+id/btnGestionarDispositivo"
-                style="@style/BotonCompacto"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="6dp"
                 android:text="@string/btn_gestionar" />
         </LinearLayout>
 

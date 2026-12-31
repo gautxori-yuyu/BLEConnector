@@ -113,6 +113,16 @@
     <string name="etiqueta_actual_lista">%1$s  [Actual: %2$s]</string>
     <string name="etiqueta_actual_dialogo">%1$s (actual: %2$s)</string>
 
+    <string name="menu_configurar">Configurar</string>
+    <string name="titulo_configurar_app">Configurar aplicación</string>
+    <string name="lbl_cfg_script_detectado">ID del script «%1$s» en %2$s:\n(Detectado automáticamente: %3$d)</string>
+    <string name="lbl_cfg_script_pendiente">ID del script «%1$s» en %2$s:\n(Aún sin detectar; se buscará al guardar cargas)</string>
+    <string name="lbl_cfg_sin_dispositivo">Selecciona primero un dispositivo Shelly.</string>
+    <string name="hint_cfg_script_auto">Auto (%1$s)</string>
+    <string name="btn_redetectar">Redetectar</string>
+    <string name="msg_cfg_cache_limpiada">Caché limpiada: se autodetectará en el próximo envío</string>
+    <string name="msg_cfg_script_guardado">SCRIPT_ID guardado: %1$d</string>
+
     <!-- Perfiles de acciones (DeviceProfiles) -->
     <string name="acc_encender">Encender</string>
     <string name="acc_apagar">Apagar</string>
@@ -193,6 +203,29 @@
     <string name="st_ble_senal_activa">Señal activa (trama %1$s)</string>
     <string name="st_ble_apagado">Apagado</string>
     <string name="st_ble_encendido">Encendido</string>
+    
+    <!-- Gestionar cargas -->
+    <string name="acc_gestionar_cargas">Gestionar cargas aprendidas…</string>
+    <string name="msg_leyendo_cargas">Leyendo perfiles de cargas en %1$s…</string>
+    <string name="msg_error_leer_cargas">No se pudieron leer las cargas del Shelly.</string>
+    <string name="titulo_gestion_cargas">Cargas del Shelly</string>
+    <string name="msg_sin_cargas_kvs">No hay perfiles de carga guardados en el Shelly.</string>
+    <string name="btn_nueva_carga">+ Nueva carga</string>
+    <string name="titulo_nueva_carga">Nueva carga</string>
+    <string name="titulo_editar_carga">Editar carga</string>
+    <string name="lbl_carga_id">ID interno (sin espacios, ej. CAFETERA)</string>
+    <string name="lbl_carga_nombre">Nombre visible</string>
+    <string name="lbl_carga_tipo">Tipo de comportamiento</string>
+    <string name="lbl_carga_min_w">Potencia media mínima (W)</string>
+    <string name="lbl_carga_max_w">Potencia media máxima (W)</string>
+    <string name="lbl_carga_pico_w">Pico mínimo de arranque (W)</string>
+    <string name="lbl_carga_niveles">Niveles (opcional, separados por comas)</string>
+    <string name="lbl_carga_ciclo_nocturno">Activar corte nocturno automático al finalizar</string>
+    <string name="msg_carga_datos_obligatorios">ID y nombre son obligatorios</string>
+    <string name="msg_carga_valores_invalidos">Revisa los valores numéricos de potencia</string>
+    <string name="msg_carga_guardada">Carga «%1$s» enviada al Shelly.</string>
+    <string name="msg_carga_eliminada">Carga «%1$s» eliminada del Shelly.</string>
+    <string name="msg_confirmar_eliminar_carga">¿Eliminar la carga «%1$s» del Shelly?</string>
 
     <!-- Ayuda estructurada -->
     <string name="titulo_guia_integracion">Guía de Integración (Automagic)</string>

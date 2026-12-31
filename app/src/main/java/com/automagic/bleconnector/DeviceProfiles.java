@@ -58,6 +58,7 @@ public final class DeviceProfiles {
         List<AccionUi> list = new ArrayList<AccionUi>();
         list.add(new AccionUi(ctx.getString(R.string.acc_consumo), "power"));
         list.add(new AccionUi(ctx.getString(R.string.acc_log_remoto), "log_remoto", "log_remoto", null, null));
+        list.add(new AccionUi(ctx.getString(R.string.acc_gestionar_cargas), "gestionar_cargas", "gestion_cargas", null, null));
         return list;
     }
 

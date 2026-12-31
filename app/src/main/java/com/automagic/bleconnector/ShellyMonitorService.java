@@ -41,6 +41,7 @@ public class ShellyMonitorService extends Service {
     private BluetoothLeScanner scanner;
     private boolean escaneando = false;
     private long inicioMonitorMs = 0L;
+    private long ultimaSyncKvsMs = 0L;
     public static boolean isRunning = false;
 
     @Override
@@ -173,13 +174,28 @@ public class ShellyMonitorService extends Service {
         String nombreDev = (device != null && device.getId() != null && device.getId().length() > 0)
                 ? device.getId() : mac;
 
+        // Si llega un código de perfil >= 5 desconocido (ej. recién aprendido por el Shelly),
+        // descargamos los perfiles KVS automáticamente (máximo una vez cada 60s).
+        if (msg.stateCode >= 5 && ProfileCache.get().resolveStateName(mac, msg.stateCode) == null) {
+            long ahora = System.currentTimeMillis();
+            if ((ahora - ultimaSyncKvsMs) > 60000L) {
+                ultimaSyncKvsMs = ahora;
+                LogStore.anotar("Código de perfil nuevo (0x" + Integer.toHexString(msg.stateCode)
+                        + "). Sincronizando KVS con " + nombreDev + "...");
+                BleReceiver.sincronizarPerfilesKvs(this, mac);
+            }
+        }
+
         LogStore.anotar("Push BLE [" + nombreDev + "] " + msg.stateLabel
                 + (msg.rawDetail.length() > 0 ? " (" + msg.rawDetail + ")" : ""));
 
-        boolean cambioReal = msg.isStateTransition()
-                && PushStore.registrarEvento(this, nombreDev, mac, msg);
+        // Registrar SIEMPRE en PushStore:
+        // - Si el estado ya existía, solo actualiza finMs y valorMax (devuelve false, sin sonar).
+        // - Si es un estado nuevo o arranque tras abrir el monitor, crea el tramo (devuelve true).
+        boolean esTramoNuevo = PushStore.registrarEvento(this, nombreDev, mac, msg);
+        boolean sonar = esTramoNuevo && msg.isStateTransition();
 
-        actualizarNotificacionEstado(nombreDev, msg, cambioReal);
+        actualizarNotificacionEstado(nombreDev, msg, sonar);
 
         try {
             Intent tick = new Intent("com.automagic.bleconnector.LOG");

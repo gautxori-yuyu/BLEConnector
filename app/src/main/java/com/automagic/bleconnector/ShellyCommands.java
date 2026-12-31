@@ -202,6 +202,13 @@ public final class ShellyCommands {
 			metodo = "KVS.GetMany";
 			String match = extra(in, "match");
 			p.put("match", match != null ? match : "dev_*");
+		} else if (c.equals("kvs_set")) {
+			metodo = "KVS.Set";
+			p.put("key", requerido(in, "key"));
+			p.put("value", requerido(in, "value"));
+		} else if (c.equals("kvs_delete")) {
+			metodo = "KVS.Delete";
+			p.put("key", requerido(in, "key"));
 		} else {
 			throw new IllegalArgumentException("comando desconocido '" + cmd + "'");
 		}
@@ -254,6 +261,12 @@ public final class ShellyCommands {
 			}
 			if (c.equals("kvs_get_many")) {
 				return "Claves KVS:\n" + json(r.toString(2));
+			}
+			if (c.equals("kvs_set")) {
+				return "Clave KVS guardada.";
+			}
+			if (c.equals("kvs_delete")) {
+				return "Clave KVS eliminada.";
 			}
 			return json(r.toString(2));
 		} catch (Exception e) {

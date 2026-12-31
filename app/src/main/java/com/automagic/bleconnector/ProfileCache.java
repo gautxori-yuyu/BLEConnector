@@ -1,22 +1,28 @@
 package com.automagic.bleconnector;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Caché local de nombres de estado aprendidos/guardados en KVS del Shelly (códigos >= 5).
- * Implementa BleAdvParser.StateResolver.
- * Se alimenta desde el Pull de sincronización (KVS.Get / GetMany de dev_*).
+ * Caché local de nombres de estado guardados en KVS del Shelly (códigos >= 5).
+ * Calcula el mismo hash de 1 byte que el script mJS del Shelly sobre `dev_<ID>`
+ * sin depender de `dev_index`.
  */
 public final class ProfileCache implements BleAdvParser.StateResolver {
 
     private static final String PREFS = "ShellyProfileCache";
+    private static final int ESTADO_BASE_PERFILES = 5;
     private static final ProfileCache INSTANCE = new ProfileCache();
 
     /** mac (mayúsculas) -> (código de estado -> nombre legible) */
@@ -28,9 +34,14 @@ public final class ProfileCache implements BleAdvParser.StateResolver {
         return INSTANCE;
     }
 
+    /** Réplica exacta de `calcularCodigoId` del script mJS del Shelly. */
+    public static int calcularCodigoId(String id, Set<Integer> usados) {
+        return ShellyLoadProfile.calcularCodigoId(id, usados);
+    }
+
     @Override
     public String resolveStateName(String mac, int stateCode) {
-        if (mac == null || stateCode < 5) return null;
+        if (mac == null || stateCode < ESTADO_BASE_PERFILES) return null;
         Map<Integer, String> porCodigo = cache.get(mac.toUpperCase(Locale.US));
         if (porCodigo == null) return null;
         return porCodigo.get(stateCode);
@@ -38,7 +49,7 @@ public final class ProfileCache implements BleAdvParser.StateResolver {
 
     /** Actualiza o crea la entrada de un perfil concreto. */
     public synchronized void put(String mac, int stateCode, String nombre) {
-        if (mac == null || stateCode < 5 || nombre == null || nombre.length() == 0) return;
+        if (mac == null || stateCode < ESTADO_BASE_PERFILES || nombre == null || nombre.length() == 0) return;
         String key = mac.toUpperCase(Locale.US);
         Map<Integer, String> map = cache.get(key);
         if (map == null) {
@@ -57,14 +68,6 @@ public final class ProfileCache implements BleAdvParser.StateResolver {
         } else {
             cache.put(key, new HashMap<Integer, String>(perfiles));
         }
-    }
-
-    public synchronized void clear(String mac) {
-        if (mac != null) cache.remove(mac.toUpperCase(Locale.US));
-    }
-
-    public synchronized void clearAll() {
-        cache.clear();
     }
 
     /** Persistencia simple (opcional; se puede llamar tras un Pull exitoso). */
@@ -93,12 +96,12 @@ public final class ProfileCache implements BleAdvParser.StateResolver {
                     .getString("profiles", "{}");
             JSONObject root = new JSONObject(raw);
             cache.clear();
-            java.util.Iterator<String> keys = root.keys();
+            Iterator<String> keys = root.keys();
             while (keys.hasNext()) {
                 String mac = keys.next();
                 JSONObject sub = root.getJSONObject(mac);
                 Map<Integer, String> map = new HashMap<Integer, String>();
-                java.util.Iterator<String> ck = sub.keys();
+                Iterator<String> ck = sub.keys();
                 while (ck.hasNext()) {
                     String c = ck.next();
                     map.put(Integer.parseInt(c), sub.getString(c));
@@ -109,8 +112,9 @@ public final class ProfileCache implements BleAdvParser.StateResolver {
     }
 
     /**
-     * Sincroniza perfiles desde una respuesta RPC de Shelly (KVS.Get o KVS.GetMany).
-     * Soporta tanto la clave índice "dev_index" como claves individuales "dev_<codigo>".
+     * Sincroniza perfiles desde KVS.GetMany({ match: "dev_*" }) o KVS.Get.
+     * Soporta el formato compacto `nombre|tipo|minW|maxW|picoMinW|ciclo|niveles`
+     * y mapea cada `dev_<ID>` mediante `calcularCodigoId`.
      */
     public synchronized boolean syncFromKvsResult(Context ctx, String mac, String kvsKey, Object rpcResult) {
         if (mac == null || rpcResult == null) return false;
@@ -122,23 +126,63 @@ public final class ProfileCache implements BleAdvParser.StateResolver {
                     : new JSONObject(String.valueOf(rpcResult));
 
             // Caso 1: KVS.Get devuelve {"value": ..., "etag": ...}
-            if (obj.has("value") && kvsKey != null) {
-                Object val = obj.get("value");
-                actualizado = aplicarClaveValorKvs(mac, kvsKey, val);
-            }
-            // Caso 2: KVS.GetMany devuelve {"items": {"dev_index": {"value": ...}, "dev_5": {"value": ...}}}
-            else if (obj.has("items")) {
-                JSONObject items = obj.optJSONObject("items");
-                if (items != null) {
-                    java.util.Iterator<String> it = items.keys();
-                    while (it.hasNext()) {
-                        String k = it.next();
-                        JSONObject entry = items.optJSONObject(k);
-                        if (entry != null && entry.has("value")) {
-                            if (aplicarClaveValorKvs(mac, k, entry.get("value"))) {
-                                actualizado = true;
+            if (obj.has("value") && kvsKey != null && kvsKey.startsWith("dev_")) {
+                ShellyLoadProfile p = ShellyLoadProfile.fromKvsEntry(kvsKey, obj.optString("value", ""));
+                if (p != null) {
+                    int code = ShellyLoadProfile.calcularCodigoId(p.id, null);
+                    put(mac, code, p.nombre);
+                    actualizado = true;
+                }
+            // Caso 2: KVS.GetMany
+            } else if (obj.has("items")) {
+                Map<String, String> entradasKvs = new HashMap<String, String>();
+
+                // Formato array (Shelly Gen3)
+                org.json.JSONArray itemsArray = obj.optJSONArray("items");
+                if (itemsArray != null) {
+                    for (int i = 0; i < itemsArray.length(); i++) {
+                        JSONObject entry = itemsArray.optJSONObject(i);
+                        if (entry == null) continue;
+                        String k = entry.optString("key", "");
+                        if (k.startsWith("dev_") && !"dev_index".equalsIgnoreCase(k) && entry.has("value")) {
+                            entradasKvs.put(k, entry.optString("value", ""));
+                        }
+                    }
+                } else {
+                    // Formato objeto (respaldo)
+                    JSONObject itemsObj = obj.optJSONObject("items");
+                    if (itemsObj != null) {
+                        Iterator<String> it = itemsObj.keys();
+                        while (it.hasNext()) {
+                            String k = it.next();
+                            if (k.startsWith("dev_") && !"dev_index".equalsIgnoreCase(k)) {
+                                JSONObject entry = itemsObj.optJSONObject(k);
+                                if (entry != null && entry.has("value")) {
+                                    entradasKvs.put(k, entry.optString("value", ""));
+                                }
                             }
                         }
+                    }
+                }
+
+                if (!entradasKvs.isEmpty()) {
+                    List<String> claves = new ArrayList<String>(entradasKvs.keySet());
+                    Collections.sort(claves);
+
+                    Set<Integer> usados = new HashSet<Integer>();
+                    Map<Integer, String> nuevos = new HashMap<Integer, String>();
+
+                    for (String k : claves) {
+                        ShellyLoadProfile p = ShellyLoadProfile.fromKvsEntry(k, entradasKvs.get(k));
+                        if (p != null) {
+                            int code = ShellyLoadProfile.calcularCodigoId(p.id, usados);
+                            nuevos.put(code, p.nombre);
+                        }
+                    }
+
+                    if (!nuevos.isEmpty()) {
+                        replaceAll(mac, nuevos);
+                        actualizado = true;
                     }
                 }
             }
@@ -148,57 +192,5 @@ public final class ProfileCache implements BleAdvParser.StateResolver {
             saveToPrefs(ctx);
         }
         return actualizado;
-    }
-
-    private boolean aplicarClaveValorKvs(String mac, String key, Object rawVal) {
-        if (key == null || rawVal == null) return false;
-        try {
-            Object parsed = rawVal;
-            if (rawVal instanceof String) {
-                String s = ((String) rawVal).trim();
-                if (s.startsWith("{")) parsed = new JSONObject(s);
-                else if (s.startsWith("[")) parsed = new org.json.JSONArray(s);
-            }
-            // Índice completo: {"5": "Lavadora", "6": "Horno"} o {"profiles": {"5": ...}}
-
-            if ("dev_index".equalsIgnoreCase(key) && parsed instanceof JSONObject) {
-                JSONObject valJson = (JSONObject) parsed;
-                JSONObject mapa = valJson.has("profiles") ? valJson.optJSONObject("profiles") : valJson;
-                if (mapa == null) return false;
-                Map<Integer, String> nuevos = new HashMap<Integer, String>();
-                java.util.Iterator<String> codes = mapa.keys();
-                while (codes.hasNext()) {
-                    String cStr = codes.next();
-                    try {
-                        int code = Integer.parseInt(cStr.replace("dev_", ""));
-                        if (code >= 5) {
-                            Object item = mapa.get(cStr);
-                            String nombre = (item instanceof JSONObject)
-                                    ? ((JSONObject) item).optString("name", ((JSONObject) item).optString("label", ""))
-                                    : String.valueOf(item);
-                            if (nombre != null && nombre.trim().length() > 0 && !nombre.startsWith("dev_")) {
-                                nuevos.put(code, nombre.trim());
-                            }
-                        }
-                    } catch (NumberFormatException ignored) {}
-                }
-                if (!nuevos.isEmpty()) {
-                    replaceAll(mac, nuevos);
-                    return true;
-                }
-            } else if (key.startsWith("dev_") && parsed instanceof JSONObject) {
-            // Perfil individual: "dev_5" -> {"name": "Lavadora", ...}
-                int code = Integer.parseInt(key.substring(4));
-                if (code >= 5) {
-                    JSONObject valJson = (JSONObject) parsed;
-                    String nombre = valJson.optString("name", valJson.optString("label", ""));
-                    if (nombre != null && nombre.trim().length() > 0) {
-                        put(mac, code, nombre.trim());
-                        return true;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return false;
     }
 }
